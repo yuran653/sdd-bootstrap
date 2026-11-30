@@ -38,7 +38,8 @@ Agents with skill discovery can be asked simply to "bootstrap this repository wi
 
 ## How the structure works
 
-- **State and history are separate.** `specs/<capability>/spec.md` says what is true now. `changes/<slug>/` holds a proposal, design, tasks and delta specs (ADDED / MODIFIED / REMOVED). Archiving merges the deltas into the spec and moves the folder to `changes/archive/`.
+- **State and history are separate.** `specs/<capability>/spec.md` says what is true now. `changes/<slug>/` holds either a single `change.md` (Light behavior changes) or a proposal, design, tasks, and delta specs (Full behavior changes). Archiving merges the deltas into the spec and moves the folder to `changes/archive/`.
+- **Proportional ceremony.** Typos, covered bugs, local refactors, and disposable spikes skip spec deltas; small reversible behavior changes use a single `change.md` and can escalate in-place if scope grows.
 - **Rework does not multiply specs.** Debugging and refactoring amend the open change, or go through the bug-fix and refactor paths, which create no spec.
 - **Rejected approaches are remembered.** A reversed approach gets a decision record and a "Do not" line that agents must read before planning.
 - **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed.

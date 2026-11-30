@@ -28,7 +28,7 @@ Run all of them before reporting work as done. Use these exact commands; do not 
 ## Before planning any change, read
 
 1. `specs/INDEX.md`, then only the spec of each capability you will touch.
-2. `docs/decisions/INDEX.md`. Its "Do not" lines are binding.
+2. `docs/decisions/INDEX.md`. Its "Do not" lines are binding. Do not read individual `ADR-*.md` files unless a row or "Do not" line in `INDEX.md` directly applies to your change.
 3. `docs/architecture.md`, if the change adds a module or a dependency between modules.
 
 ## Changing behavior

@@ -7,7 +7,8 @@
 #   4. No duplicate requirement or criterion IDs across specs/*/spec.md.
 #   5. specs/INDEX.md lists every specs/<cap>/spec.md; docs/decisions/INDEX.md lists every ADR-*.md.
 #   6. No open [TODO-CLARIFY] items remain in specs/.
-#   7. With --strict: fails if any unarchived change folder exists under changes/ (excluding archive/).
+#   7. AGENTS.md stays thin (warns > 80 lines; --strict fails > 120 lines).
+#   8. With --strict: fails if any unarchived change folder exists under changes/ (excluding archive/).
 # Usage: sh scripts/sdd-check.sh [--strict]
 
 set -eu
@@ -107,7 +108,17 @@ if [ -n "$adr_files" ]; then
     fi
 fi
 
-# 7: Check unarchived changes
+# 7: Check AGENTS.md size budget
+if [ -f AGENTS.md ]; then
+    agents_lines=$(wc -l < AGENTS.md | tr -d ' ')
+    if [ "$strict" -eq 1 ] && [ "$agents_lines" -gt 120 ]; then
+        err "AGENTS.md is $agents_lines lines (strict limit: 120). Move detail to skills or docs/."
+    elif [ "$agents_lines" -gt 80 ]; then
+        echo "WARN: AGENTS.md is $agents_lines lines (recommended <= 80). Keep always-loaded context thin."
+    fi
+fi
+
+# 8: Check unarchived changes
 open_changes=$(find changes -mindepth 1 -maxdepth 1 -type d ! -name 'archive' 2>/dev/null | sort || true)
 if [ -n "$open_changes" ]; then
     if [ "$strict" -eq 1 ]; then

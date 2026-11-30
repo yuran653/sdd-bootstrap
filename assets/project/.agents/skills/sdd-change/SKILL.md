@@ -2,7 +2,7 @@
 name: sdd-change
 description: The change cycle for this repository - how to classify, propose, get approval for, implement, verify and archive a change, and how to record a reversed approach. Use when a task adds, changes or removes observable behavior, fixes a bug, or refactors across modules.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Change cycle
@@ -34,7 +34,7 @@ If you cannot tell which row applies, ask.
 
 ## 3. Propose
 
-Create `changes/<slug>/`, where `<slug>` is a short kebab-case phrase starting with a verb (`add-csv-export`).
+Create `changes/<slug>/`, where `<slug>` is a short kebab-case phrase starting with a verb (`add-csv-export`). Read only the template(s) needed for your chosen path (`assets/change.md` for Light, the four Full templates for Full, and `assets/adr.md` only when recording a decision).
 
 - **Light path:** fill `changes/<slug>/change.md` from `assets/change.md` (intent, scope, `ADDED`/`MODIFIED`/`REMOVED` delta, and verification plan).
 - **Full path:** fill the 4 files from `assets/`:

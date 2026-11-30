@@ -37,3 +37,9 @@ None.
 - [ ] Implement change and add/update tests citing each criterion ID (`R-<capability>-NN.x`).
 - [ ] Run all commands in `AGENTS.md` (including `sh scripts/sdd-check.sh`).
 - [ ] Merge delta into `specs/<capability>/spec.md`, archive this folder, and re-run `sh scripts/sdd-check.sh`.
+
+## Handoff
+
+- **Current step:** <proposal / implementing / verifying / archiving>
+- **Last passing check:** <command and result, or none yet>
+- **Blockers / gotchas:** none

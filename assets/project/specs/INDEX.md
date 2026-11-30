@@ -6,5 +6,5 @@ A capability is a coherent slice of behavior that a user or caller can name, suc
 
 Specs change only when a change is archived (see `.agents/skills/sdd-change/SKILL.md`). Do not edit them directly.
 
-| Capability | Spec | Summary |
-|---|---|---|
+| Capability | Spec | Code paths | Summary |
+|---|---|---|---|

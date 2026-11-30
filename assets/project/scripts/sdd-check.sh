@@ -3,10 +3,11 @@
 # Checks:
 #   1. Every [verified] criterion ID (R-<cap>-NN.x) in specs/*/spec.md is referenced in non-spec files (tests).
 #   2. Every [untested: ...] or [drift: ...] criterion includes a non-empty reason.
-#   3. No duplicate requirement or criterion IDs across specs/*/spec.md.
-#   4. specs/INDEX.md lists every specs/<cap>/spec.md; docs/decisions/INDEX.md lists every ADR-*.md.
-#   5. No open [TODO-CLARIFY] items remain in specs/.
-#   6. With --strict: fails if any unarchived change folder exists under changes/ (excluding archive/).
+#   3. Surfaces all active [drift: ...] and [untested: ...] items; --strict fails on unresolved [drift].
+#   4. No duplicate requirement or criterion IDs across specs/*/spec.md.
+#   5. specs/INDEX.md lists every specs/<cap>/spec.md; docs/decisions/INDEX.md lists every ADR-*.md.
+#   6. No open [TODO-CLARIFY] items remain in specs/.
+#   7. With --strict: fails if any unarchived change folder exists under changes/ (excluding archive/).
 # Usage: sh scripts/sdd-check.sh [--strict]
 
 set -eu
@@ -23,7 +24,7 @@ err() {
     fail=1
 }
 
-# 1 & 2 & 3: Check specs/*/spec.md
+# 1–6: Check specs/*/spec.md
 spec_files=$(find specs -mindepth 2 -maxdepth 2 -name 'spec.md' 2>/dev/null | sort || true)
 
 if [ -n "$spec_files" ]; then
@@ -47,6 +48,24 @@ if [ -n "$spec_files" ]; then
     if [ -n "$bad_status" ]; then
         err "Criteria marked [untested] or [drift] without a reason:"
         echo "$bad_status" >&2
+    fi
+
+    # Surface active [drift: ...] and [untested: ...] items
+    drift_items=$(grep -rnE '\[drift:[^]]+\]' $spec_files 2>/dev/null || true)
+    if [ -n "$drift_items" ]; then
+        if [ "$strict" -eq 1 ]; then
+            err "Unresolved [drift] criteria in specs/:"
+            echo "$drift_items" >&2
+        else
+            echo "INFO: Active [drift] criteria in specs/:"
+            echo "$drift_items"
+        fi
+    fi
+
+    untested_items=$(grep -rnE '\[untested:[^]]+\]' $spec_files 2>/dev/null || true)
+    if [ -n "$untested_items" ]; then
+        echo "INFO: Active [untested] criteria in specs/:"
+        echo "$untested_items"
     fi
 
     # Check every [verified] criterion ID appears outside specs/, docs/, and changes/
@@ -73,7 +92,7 @@ if [ -n "$spec_files" ]; then
     fi
 fi
 
-# 4: Check docs/decisions/INDEX.md lists every ADR-*.md
+# Check docs/decisions/INDEX.md lists every ADR-*.md
 adr_files=$(find docs/decisions -maxdepth 1 -name 'ADR-*.md' 2>/dev/null | sort || true)
 if [ -n "$adr_files" ]; then
     if [ -f docs/decisions/INDEX.md ]; then
@@ -88,7 +107,7 @@ if [ -n "$adr_files" ]; then
     fi
 fi
 
-# 6: Check unarchived changes
+# 7: Check unarchived changes
 open_changes=$(find changes -mindepth 1 -maxdepth 1 -type d ! -name 'archive' 2>/dev/null | sort || true)
 if [ -n "$open_changes" ]; then
     if [ "$strict" -eq 1 ]; then

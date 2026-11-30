@@ -17,6 +17,16 @@ jobs:
       - name: Run SDD integrity check
         run: sh scripts/sdd-check.sh
 
+      - name: Remind reviewer to check for silent spec drift
+        if: github.event_name == 'pull_request'
+        run: |
+          base="${GITHUB_BASE_REF:-main}"
+          sdd_changed=$(git diff --name-only "origin/$base...HEAD" -- specs/ changes/ || true)
+          code_changed=$(git diff --name-only "origin/$base...HEAD" -- ':!specs/' ':!docs/' ':!changes/' ':!.github/' ':!.agents/' || true)
+          if [ -n "$code_changed" ] && [ -z "$sdd_changed" ]; then
+            echo "::notice::Source files changed without updating specs/ or changes/. Confirm no observable behavior drifted (check specs/INDEX.md)."
+          fi
+
       - name: Guard against weakened tests without spec changes (C-06)
         if: github.event_name == 'pull_request'
         run: |

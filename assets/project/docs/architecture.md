@@ -17,9 +17,9 @@ How {{PROJECT_NAME}} is divided and which parts may depend on which. Read this b
 
 ## Enforcement
 
-[TODO-CLARIFY: dependency-boundary check and the command that runs it (e.g. `import-linter` for Python, `dependency-cruiser` for JS/TS, `ArchUnit` for JVM)]
+`scripts/sdd-check.sh` fails when a module's files name the path of a module outside its "May depend on" list, as `src/billing` or `src.billing`. Write module paths in backticks and dependencies as module names, comma-separated, or `-` for none. A deliberate exception carries `sdd:allow-dep` on the same line.
 
-Until a check exists, these rules are enforced by review only.
+The check cannot see relative imports (`../billing`). For full coverage add a stack tool: [TODO-CLARIFY: dependency-boundary tool, e.g. `import-linter` for Python, `dependency-cruiser` for JS/TS, `ArchUnit` for JVM].
 
 ## Changing this file
 

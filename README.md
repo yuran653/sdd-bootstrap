@@ -16,6 +16,8 @@ Build: <command>
 Lint: <command>
 Type-check: <command>
 Test: <command>
+Single test: <command with {path} and {name}, optional>
+CI: github | gitlab | none
 Modules: <name - responsibility - may depend on>, ...
 ```
 
@@ -34,9 +36,10 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 | `docs/decisions/` | Decision records and an index with a binding "Do not" list |
 | `specs/` | One spec per capability, describing current behavior |
 | `changes/` | One folder per change in progress; finished ones move to `changes/archive/` |
-| `scripts/sdd-check.sh` | SDD integrity check: criterion statuses and test links, indexes, budgets; `--diff` for PR guards; `--affected` maps files to capabilities |
-| `.github/workflows/sdd-check.yml` | CI running `sdd-check.sh --strict --diff` on PRs, a gitleaks history scan, then the project's commands |
-| `.agents/skills/sdd-change/` | Classification, bug/refactor paths, requirement and test rules (`SKILL.md`); Full cycle (`cycle.md`); templates (Light steps live in `assets/change.md`) |
+| `scripts/sdd-check.sh` | SDD integrity check: criterion statuses and test links, dated drift, indexes, budgets, module dependencies, decision records; `--diff` for PR guards; `--red-green` proves new tests fail without the change; `--affected` maps files to capabilities |
+| `scripts/protect-branch.sh` | One-time GitHub branch protection (C-02), run by an admin |
+| `.github/workflows/sdd-check.yml` or `.gitlab-ci.yml` | CI: `sdd-check.sh --strict --diff` on PRs, a gitleaks history scan, the project's commands, then red-green |
+| `.agents/skills/sdd-change/` | Router with bug/refactor paths and test rules (`SKILL.md`); requirement and decision rules (`authoring.md`); Full cycle (`cycle.md`); templates (Light steps live in `assets/change.md`) |
 
 ## How the structure works
 
@@ -44,19 +47,21 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 - **Proportional ceremony.** Typos, covered bugs, local refactors, and disposable spikes skip spec deltas; small reversible behavior changes use a single `change.md` and can escalate in-place if scope grows; a pre-authorized one-requirement change can skip the folder with an `sdd:light` commit.
 - **Rework does not multiply specs.** Debugging and refactoring amend the open change, or go through the bug-fix and refactor paths, which create no spec.
 - **Rejected approaches are remembered.** A reversed approach gets a decision record and a "Do not" line that agents must read before planning.
-- **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed; a bug fix reads `SKILL.md` alone, a Light change adds only `assets/change.md`, and only Full changes read `cycle.md`.
+- **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed; a bug fix reads `SKILL.md` alone (~3.9KB), a Light change adds `authoring.md` and `assets/change.md` (~7.4KB), and only Full changes read `cycle.md` (~11.5KB).
 - **Checks are executable, not advisory.** Every rule marked `enforced` fails `sdd-check.sh`; pull-request guards run through the same script (`--diff`), so they can be run locally before pushing.
 
 ## After bootstrap
 
-`C-01` (secret scan), `C-03` (criterion status and spec-to-test links), `C-05` (decision record keeping) and `C-06` (test-weakening guard) are enforced out of the box by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, and branch protection. Until then the remaining constitution rules are marked `discipline-only`.
+`C-01` (secret scan), `C-03` (criterion status and spec-to-test links, red-green when a single-test command is given), `C-04` (module-path heuristic), `C-05` (decision record keeping) and `C-06` (test-weakening guard) are enforced out of the box. `C-02` needs an admin to run `sh scripts/protect-branch.sh` once (GitHub) or protect the branch in GitLab. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, and a dependency-boundary tool for relative imports.
 
 ## Layout of this repository
 
 ```
 SKILL.md              the bootstrap procedure
-scripts/bootstrap.sh  copies assets/project/ into a target (--dry-run supported, never overwrites)
-scripts/check.sh      verifies zero unfilled placeholders and AGENTS.md/CI command parity, lists TODO-CLARIFY items, runs sdd-check.sh
-scripts/test.sh       self-test: bootstraps fixtures and asserts sdd-check.sh / check.sh outcomes
+scripts/bootstrap.sh  copies assets/project/ and assets/ci/<ci>/ into a target, fills --set placeholders (--dry-run supported, never overwrites)
+scripts/check.sh      verifies placeholders and AGENTS.md/CI command parity, lists TODO-CLARIFY items, scans history for secrets, runs sdd-check.sh
+scripts/test.sh       self-test: fixture repositories, asserted exit codes (dash, bash, busybox in CI)
+scripts/e2e.sh        bootstraps a repository and runs the generated GitHub workflow's steps against real PR branches
 assets/project/       the tree copied into the new project
+assets/ci/            CI templates: github/, gitlab/
 ```

@@ -1,6 +1,6 @@
 # Full cycle
 
-Steps 1 to 7 for Full behavior changes, and for Light changes escalated in place. Classification, writing requirements, test rules, decisions and drift are in `SKILL.md` next to this file.
+Steps 1 to 7 for Full behavior changes, and for Light changes escalated in place. Classification, test rules and drift are in `SKILL.md`; writing requirements and decisions in `authoring.md`.
 
 ## 1. Read
 
@@ -17,7 +17,7 @@ Create `changes/<slug>/`, where `<slug>` is a short kebab-case phrase starting w
 | `design.md` | How: modules and files touched, contract and data changes, alternatives rejected, and which test verifies each criterion. |
 | `tasks.md` | Ordered tasks, each one independently verifiable step with its own check, and the handoff. |
 
-Follow "Writing requirements" in `SKILL.md`. An escalated Light change keeps its `change.md` as the delta and adds `design.md` and `tasks.md` to the same folder; never open a second change folder.
+Follow `authoring.md`. An escalated Light change keeps its `change.md` as the delta and adds `design.md` and `tasks.md` to the same folder; never open a second change folder.
 
 ## 3. Approval gate
 
@@ -49,7 +49,7 @@ In the same branch as the code, after verification.
 2. Give each affected criterion the status step 5 actually showed:
    - `[verified]` with `Test: <path>::<test name>`: the test fails when the criterion is violated and cites the ID.
    - `[untested: <reason>]`: approved exception only.
-   - `[drift: <reason>]`: the code is known to disagree and the fix is pending.
+   - `[drift: YYYY-MM-DD <reason>]`: the code is known to disagree and the fix is pending.
 3. Update the Code paths in `specs/INDEX.md` if the change moved or added code for a capability.
 4. Move the folder to `changes/archive/YYYY-MM-DD-<slug>/`.
 5. Re-run `sh scripts/sdd-check.sh`.

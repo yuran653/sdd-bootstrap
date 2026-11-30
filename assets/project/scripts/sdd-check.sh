@@ -17,17 +17,30 @@
 #      docs/architecture.md (module Path) that no longer exist.
 #   8. C-05: each ADR's "Do not" line is in docs/decisions/INDEX.md, and an ADR it supersedes
 #      has Status "superseded".
+#   9. [drift: YYYY-MM-DD <reason>] carries the date it was found; drift older than
+#      SDD_DRIFT_MAX_DAYS (default 30) is reported.
+#  10. C-04 (heuristic): a module's files do not name the path (or dotted path) of a module
+#      that docs/architecture.md does not let it depend on. Mark a deliberate line `sdd:allow-dep`.
+#  11. An open change's Handoff is not older than the latest commit or uncommitted edit to its
+#      capability's Code paths.
 # --strict: budgets fail at 120 / 150 lines; missing paths fail.
 # --diff <base-ref>: pull-request checks against <base-ref> (see check_diff below).
+# --red-green: with --diff and SDD_TEST_CMD (e.g. 'pytest {path}::{name}'), each criterion this
+#      PR newly marks [verified] must pass on HEAD and fail with the PR's non-test code reverted.
+#      Needs a clean work tree. 'sdd:existing-behavior <ID>' in a commit message downgrades a
+#      pass-on-base to a warning (a spec gap documenting behavior that already existed).
 # --affected <path>...: print the capabilities whose Code paths cover the given paths, then exit.
+# SDD_SKIP_PATTERN: extra ERE alternatives for the C-06 test-skip detector.
 #
-# Usage: [SDD_TEST_PATHS="tests"] sh scripts/sdd-check.sh [--strict] [--diff <base-ref>]
+# Usage: [SDD_TEST_PATHS="tests"] sh scripts/sdd-check.sh [--strict] [--diff <base-ref> [--red-green]]
 #        sh scripts/sdd-check.sh --affected <path>...
 
 set -eu
 
 strict=0
 base=""
+red_green=0
+verified_rows=""
 tab=$(printf '\t')
 fail=0
 
@@ -163,6 +176,8 @@ $bad_status"
             if [ -n "$tname" ] && ! grep -qF "$tname" "$tpath"; then
                 err "Verified criterion $cid names test '$tname', which is not in $tpath"
             fi
+            verified_rows="$verified_rows$cid$tab$tpath$tab$tname
+"
         done <<EOF
 $rows
 EOF
@@ -172,6 +187,19 @@ EOF
     drift_items=$(grep -nE '\[drift:[^]]+\]' $spec_files || true)
     [ -z "$drift_items" ] || say INFO "Active [drift] criteria (fix pending):
 $drift_items"
+    # shellcheck disable=SC2086
+    undated=$(grep -nE '\[drift:[^]]+\]' $spec_files | grep -vE '\[drift: *[0-9]{4}-[0-9]{2}-[0-9]{2} [^]]+\]' || true)
+    [ -z "$undated" ] || err "Drift must read [drift: YYYY-MM-DD <reason>], the date it was found:
+$undated"
+    # shellcheck disable=SC2086
+    old_drift=$(grep -hoE '\*\*R-[^*]+\*\* \[drift: *[0-9]{4}-[0-9]{2}-[0-9]{2}' $spec_files 2>/dev/null \
+        | awk -v today="${SDD_TODAY:-$(date +%Y-%m-%d)}" -v max="${SDD_DRIFT_MAX_DAYS:-30}" '
+            function dn(s,  y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+                if (m < 3) { y--; m += 12 }
+                return 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d }
+            { id = $0; sub(/^\*\*/, "", id); sub(/\*\*.*/, "", id); dt = substr($0, length($0) - 9)
+              age = dn(today) - dn(dt); if (age > max) printf "%s (%d days) ", id, age }')
+    [ -z "$old_drift" ] || warn "Drift older than ${SDD_DRIFT_MAX_DAYS:-30} days; fix it or re-plan: $old_drift"
     # shellcheck disable=SC2086
     untested_items=$(grep -nE '\[untested:[^]]+\]' $spec_files || true)
     [ -z "$untested_items" ] || say INFO "Active [untested] criteria:
@@ -201,6 +229,44 @@ check_paths() {
         fi
     done <<EOF
 $rows
+EOF
+}
+
+# C-04 heuristic: modules may only name the paths of modules in their "May depend on" column.
+check_deps() {
+    arch=docs/architecture.md
+    [ -f "$arch" ] || return 0
+    mods=$(awk -F'|' 'NF >= 6 {
+        name = $2; gsub(/[ `]/, "", name)
+        if (name == "" || name == "Module" || name ~ /^:?-+:?$/) next
+        p = $3; paths = ""
+        while (match(p, /`[^`]+`/)) { paths = paths " " substr(p, RSTART + 1, RLENGTH - 2); p = substr(p, RSTART + RLENGTH) }
+        deps = $5; gsub(/[ `]/, "", deps)
+        if (paths != "") print name "\t" substr(paths, 2) "\t," deps ","
+    }' "$arch")
+    [ "$(printf '%s\n' "$mods" | grep -c .)" -ge 2 ] || return 0
+    while IFS="$tab" read -r a a_paths a_deps; do
+        while IFS="$tab" read -r b b_paths _; do
+            [ "$a" = "$b" ] && continue
+            case "$a_deps" in *",$b,"*) continue ;; esac
+            for ap in $a_paths; do
+                ap=${ap%/}
+                [ -e "$ap" ] || continue
+                for bp in $b_paths; do
+                    bp=${bp%/}
+                    case "$ap/" in "$bp"/*) continue ;; esac
+                    case "$bp/" in "$ap"/*) continue ;; esac
+                    dotted=$(printf '%s' "$bp" | tr '/' '.')
+                    hits=$(grep -rnF -e "$bp" -e "$dotted" "$ap" 2>/dev/null | grep -v 'sdd:allow-dep' | head -n 5 || true)
+                    [ -z "$hits" ] || err "C-04: module '$a' references '$bp' of module '$b', which docs/architecture.md does not allow:
+$hits"
+                done
+            done
+        done <<EOF2
+$mods
+EOF2
+    done <<EOF
+$mods
 EOF
 }
 
@@ -257,7 +323,29 @@ report_open_changes() {
         else
             say INFO "Open change $d - current step: $step; checklist ${done_n:-0}/$(( ${done_n:-0} + ${open_n:-0} )) done"
         fi
+        handoff_fresh "$d"
     done
+}
+
+# Warns when the capability's code moved on after the change folder was last touched.
+handoff_fresh() {
+    git rev-parse --git-dir >/dev/null 2>&1 || return 0
+    cap=$(sed -nE 's/^- \*\*Capability:\*\* *`([^`]+)`.*/\1/p' "$1"/change.md "$1"/proposal.md 2>/dev/null | head -n 1)
+    cps=$(index_code_paths | awk -F'\t' -v c="$cap" '$1 == c { print $2 }')
+    if [ -z "$cps" ]; then
+        set -- "$1" . ':!specs/' ':!docs/' ':!changes/' ':!.github/' ':!.agents/' ':!*.md'
+    else
+        # shellcheck disable=SC2086
+        set -- "$1" $cps
+    fi
+    d=$1; shift
+    t_change=$(git log -1 --format=%ct -- "$d" 2>/dev/null || true)
+    t_code=$(git log -1 --format=%ct -- "$@" 2>/dev/null || true)
+    if [ -n "$t_change" ] && [ -n "$t_code" ] && [ "$t_code" -gt "$t_change" ]; then
+        warn "Open change $d: code was committed after its Handoff was last updated. Update the Handoff."
+    elif [ -n "$(git status --porcelain -- "$@" 2>/dev/null)" ] && [ -z "$(git status --porcelain -- "$d" 2>/dev/null)" ]; then
+        warn "Open change $d: uncommitted code edits, but the Handoff is unchanged. Update the Handoff."
+    fi
 }
 
 # Pull-request checks against a base ref.
@@ -289,8 +377,18 @@ $open"
 
     spec_changed=$(printf '%s\n' "$changed" | grep -E '^specs/[^/]+/spec\.md$' || true)
     archive_added=$(git diff --name-only --diff-filter=A "$base...HEAD" -- changes/archive/ || true)
-    if [ -n "$spec_changed" ] && [ -z "$archive_added" ] \
-        && ! git log "$base..HEAD" --format=%B | grep -qi 'sdd:light'; then
+    light=0
+    git log "$base..HEAD" --format=%B | grep -qi 'sdd:light' && light=1
+    if [ "$light" -eq 1 ]; then
+        n_specs=$(printf '%s\n' "$spec_changed" | grep -c . || true)
+        reqs=$(git diff "$base...HEAD" -- specs/ | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ' \
+            | grep -oE '(### |\*\*)R-[A-Za-z0-9_-]+-[0-9]+' | sed -E 's/^(### |\*\*)//' | sort -u | grep -c . || true)
+        removed_reqs=$(git diff "$base...HEAD" -- specs/ | grep -E '^-### R-' || true)
+        if [ "$n_specs" -gt 1 ] || [ "$reqs" -gt 1 ] || [ -n "$removed_reqs" ]; then
+            err "'sdd:light' allows one spec file and one requirement, added or modified, nothing removed. This PR touches $n_specs spec file(s) and $reqs requirement(s). Use a change folder."
+        fi
+    fi
+    if [ -n "$spec_changed" ] && [ -z "$archive_added" ] && [ "$light" -eq 0 ]; then
         warn "specs/*/spec.md changed without a new folder in changes/archive/ or an 'sdd:light' commit. Confirm this is a bug-fix status update, not a direct spec edit."
     fi
 
@@ -315,6 +413,7 @@ $new_drift"
             for (id in ids) {
                 if (!(id in old) || !(id in new) || old[id] != new[id]) print "SUBST\t" id
                 else if (ost[id] == "v" && nst[id] == "o") print "DOWN\t" id
+                if ((id in new) && nst[id] == "v" && (!(id in old) || ost[id] != "v" || old[id] != new[id])) print "NEWV\t" id
             }
         }')
     subst_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^SUBST.//p')
@@ -333,25 +432,99 @@ $new_drift"
     done
     [ -z "$lost" ] || err "C-06: tests no longer cite these criteria, and the spec does not add, remove or reword them:$lost"
 
-    skip_re='(pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|(it|test|describe)\.(skip|only|todo)\(|(^|[^A-Za-z_.])(xit|xdescribe|xtest)\(|@(Disabled|Ignore)|t\.Skip(Now|f)?\(|#\[ignore\]|Skip *= *")'
+    skip_re='(pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|(it|test|describe|context)\.(skip|only|todo)\(|(^|[^A-Za-z_.])(xit|xdescribe|xtest|xcontext|pending)\(|@(Disabled|Ignore)|\[Ignore|t\.Skip(Now|f)?\(|#\[ignore\]|Skip *= *"|markTestSkipped|markTestIncomplete|XCTSkip|@tag :skip|^\+[[:space:]]*skip([[:space:](]|$))'
+    [ -z "${SDD_SKIP_PATTERN:-}" ] || skip_re="($skip_re|${SDD_SKIP_PATTERN})"
     skips=$(printf '%s\n' "$test_diff" | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -E "$skip_re" || true)
     if [ -n "$skips" ] && [ -z "$subst_ids" ]; then
         err "C-06: test skips added without a substantive spec change:
 $skips"
     fi
+
+    newv_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^NEWV.//p')
+    [ "$red_green" -eq 0 ] || red_green_check
+}
+
+# run_test <path> <name>: runs SDD_TEST_CMD with {path} and {name} filled in; returns its status.
+run_test() {
+    cmd=$(printf '%s' "$SDD_TEST_CMD" | awk -v p="$1" -v n="$2" '{
+        while ((i = index($0, "{path}")) > 0) $0 = substr($0, 1, i - 1) p substr($0, i + 6)
+        while ((i = index($0, "{name}")) > 0) $0 = substr($0, 1, i - 1) n substr($0, i + 6)
+        print }')
+    sh -c "$cmd" >/dev/null 2>&1
+}
+
+# Newly verified criteria: the test passes on HEAD and fails with the PR's non-test code reverted.
+red_green_check() {
+    [ -n "${SDD_TEST_CMD:-}" ] || { err "--red-green needs SDD_TEST_CMD, e.g. 'pytest {path}::{name}'"; return 0; }
+    [ -n "$newv_ids" ] || return 0
+    if [ -n "$(git status --porcelain)" ]; then
+        err "--red-green needs a clean work tree (it temporarily reverts files)"
+        return 0
+    fi
+    rows=""
+    tests=""
+    for id in $newv_ids; do
+        row=$(printf '%s' "$verified_rows" | awk -F'\t' -v id="$id" '$1 == id' | head -n 1)
+        [ -n "$row" ] || continue
+        rows="$rows$row
+"
+        tests="$tests $(printf '%s' "$row" | cut -f2)"
+    done
+    [ -n "$rows" ] || return 0
+    opt_out=$(git log "$base..HEAD" --format=%B | sed -nE 's/.*sdd:existing-behavior +(R-[A-Za-z0-9_.-]+).*/\1/p')
+
+    passed_head=""
+    while IFS="$tab" read -r id tpath tname; do
+        [ -n "$id" ] || continue
+        run_test "$tpath" "$tname" || err "Red-green: $id test $tpath::$tname fails on HEAD"
+        passed_head="$passed_head $id"
+    done <<EOF
+$rows
+EOF
+
+    # Revert every non-test file the PR changed, run, then restore HEAD.
+    revert=""
+    for f in $(git diff --name-only "$base...HEAD"); do
+        case "$f" in specs/*|docs/*|changes/*|.github/*|.agents/*|*.md|scripts/sdd-check.sh) continue ;; esac
+        case " $tests " in *" $f "*) continue ;; esac
+        in_tp=0
+        for tp in ${SDD_TEST_PATHS:-}; do case "$f" in "$tp"/*) in_tp=1 ;; esac; done
+        [ "$in_tp" -eq 0 ] && revert="$revert $f"
+    done
+    if [ -z "$revert" ]; then
+        warn "Red-green: the PR changes no non-test code, so newly verified criteria were not checked against base"
+        return 0
+    fi
+    trap 'git reset -q --hard HEAD' EXIT INT TERM
+    for f in $revert; do
+        if git cat-file -e "$base:$f" 2>/dev/null; then git checkout -q "$base" -- "$f"; else git rm -q --cached "$f" && rm -f "$f"; fi
+    done
+    while IFS="$tab" read -r id tpath tname; do
+        [ -n "$id" ] || continue
+        if run_test "$tpath" "$tname"; then
+            msg="Red-green: $id test $tpath::$tname also passes without this PR's code, so it does not show the change"
+            if printf '%s\n' "$opt_out" | grep -qxF "$id"; then warn "$msg (sdd:existing-behavior)"; else err "$msg"; fi
+        fi
+    done <<EOF
+$rows
+EOF
+    git reset -q --hard HEAD
+    trap - EXIT INT TERM
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --strict) strict=1; shift ;;
         --diff) base="${2:?--diff needs a base ref}"; shift 2 ;;
+        --red-green) red_green=1; shift ;;
         --affected) shift; affected_caps "$@"; exit 0 ;;
-        *) echo "usage: sdd-check.sh [--strict] [--diff <base-ref>] | --affected <path>..." >&2; exit 2 ;;
+        *) echo "usage: sdd-check.sh [--strict] [--diff <base-ref> [--red-green]] | --affected <path>..." >&2; exit 2 ;;
     esac
 done
 
 check_specs
 check_paths
+check_deps
 check_decisions
 check_line_budget AGENTS.md 80 120
 check_line_budget specs/INDEX.md 100 150

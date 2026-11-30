@@ -15,7 +15,7 @@ jobs:
           fetch-depth: 0
 
       # On pull requests, --diff adds the C-06 test-weakening guard, the unarchived-change
-      # guard and drift/spec-edit warnings. Run the same command locally before opening a PR.
+      # guard, sdd:light bounds and drift/spec-edit warnings. Run it locally before opening a PR.
       - name: SDD integrity check
         env:
           EVENT: ${{ github.event_name }}
@@ -35,7 +35,20 @@ jobs:
 
       - name: Build, lint, type-check, and test
         run: |
+          echo "Project checks"
           {{CMD_BUILD}}
           {{CMD_LINT}}
           {{CMD_TYPECHECK}}
           {{CMD_TEST}}
+
+      # Each criterion this PR newly marks [verified] must fail with the PR's code reverted.
+      # Runs after the toolchain step so the test command works. Skipped while SDD_TEST_CMD is empty.
+      - name: Red-green check of newly verified criteria
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          SDD_TEST_CMD: "{{CMD_TEST_ONE}}"
+        run: |
+          if [ "$EVENT" = "pull_request" ] && [ -n "$SDD_TEST_CMD" ]; then
+            sh scripts/sdd-check.sh --diff "origin/$BASE_REF" --red-green
+          fi

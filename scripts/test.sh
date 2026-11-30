@@ -10,6 +10,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 unset GITHUB_ACTIONS || true
+export SDD_NO_SECRET_SCAN=1   # check.sh would otherwise pull the gitleaks image
 
 passed=0
 failed=0
@@ -49,13 +50,10 @@ expect_out() {
 fixture() {
     d="$work/$1"
     mkdir -p "$d"
-    sh "$root/scripts/bootstrap.sh" "$d" >/dev/null
+    sh "$root/scripts/bootstrap.sh" --set PROJECT_NAME=demo --set PROJECT_PURPOSE=Demo. --set STACK=sh \
+        --set CMD_BUILD=true --set CMD_LINT=true --set CMD_TYPECHECK= --set 'CMD_TEST=sh tests/run.sh' \
+        --set 'CMD_TEST_ONE=sh {path} {name}' "$d" >/dev/null
     cd "$d"
-    for f in AGENTS.md docs/architecture.md docs/constitution.md .github/workflows/sdd-check.yml; do
-        sed -e 's/{{PROJECT_NAME}}/demo/; s/{{PROJECT_PURPOSE}}/Demo./; s/{{STACK}}/sh/' \
-            -e 's/{{CMD_BUILD}}/true/; s/{{CMD_LINT}}/true/; s/{{CMD_TYPECHECK}}/true/; s/{{CMD_TEST}}/sh tests\/run.sh/' \
-            "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-    done
     mkdir -p specs/auth tests src/auth
     echo '| `auth` | `specs/auth/spec.md` | `src/auth/` | Login |' >> specs/INDEX.md
     echo 'login() { :; }' > src/auth/login.sh
@@ -105,7 +103,7 @@ sed 's/^| `auth` |/| `oauth` |/' specs/INDEX.md > i && mv i specs/INDEX.md
 expect 1 "INDEX row 'oauth' does not count as 'auth'" sh scripts/sdd-check.sh
 
 fixture drift
-sed 's/\[untested: needs clock control\]/[drift: times out after 60 min]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+sed 's/\[untested: needs clock control\]/[drift: 2026-01-01 times out after 60 min]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
 expect 0 "existing drift does not fail --strict" sh scripts/sdd-check.sh --strict
 
 fixture stale-path
@@ -175,7 +173,7 @@ expect 0 "removing the criterion licenses dropping its citation" sh scripts/sdd-
 
 fixture skip-status-only
 git checkout -qb pr
-sed 's/\[untested: needs clock control\]/[drift: wrong timeout]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+sed 's/\[untested: needs clock control\]/[drift: 2026-01-01 wrong timeout]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
 printf '@Disabled\nvoid t() {}\n' > tests/T.java
 git add -A && git commit -qm skip
 expect 1 "a status-only spec edit does not license a skip" sh scripts/sdd-check.sh --diff main
@@ -246,6 +244,96 @@ if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); ech
 n=$(grep -c '^@AGENTS.md$' CLAUDE.md)
 if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - CLAUDE.md imports AGENTS.md exactly once (got $n)"; fi
 expect_out "Use pnpm." "existing CLAUDE.md content is kept" cat CLAUDE.md
+
+# --- v6: --set and --ci
+fixture setci
+expect 1 "--set with an empty value deletes the line" grep -q "Type-check" AGENTS.md
+expect_out "sh tests/run.sh" "--set fills the workflow" cat .github/workflows/sdd-check.yml
+expect_out "{path}" "--set keeps braces inside values" cat .github/workflows/sdd-check.yml
+d="$work/gitlab" && mkdir -p "$d"
+sh "$root/scripts/bootstrap.sh" --ci gitlab --set CI_IMAGE=alpine:3.20 "$d" >/dev/null
+if [ -f "$d/.gitlab-ci.yml" ] && [ ! -e "$d/.github" ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - --ci gitlab writes .gitlab-ci.yml only"; fi
+d="$work/noci" && mkdir -p "$d"
+sh "$root/scripts/bootstrap.sh" --ci none "$d" >/dev/null
+if [ ! -e "$d/.gitlab-ci.yml" ] && [ ! -e "$d/.github" ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - --ci none writes no CI file"; fi
+cd "$work"
+expect_out "protection" "protect-branch.sh --dry-run prints the API call" sh "$root/assets/project/scripts/protect-branch.sh" --dry-run
+
+# --- v6: drift dating
+fixture drift-undated
+sed 's/\[untested: needs clock control\]/[drift: no date]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+expect 1 "undated drift fails" sh scripts/sdd-check.sh
+fixture drift-old
+sed 's/\[untested: needs clock control\]/[drift: 2026-01-01 wrong timeout]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+expect_out "R-auth-01.b (59 days)" "drift older than 30 days is reported with its age" env SDD_TODAY=2026-03-01 sh scripts/sdd-check.sh
+expect 0 "old drift still does not fail --strict" env SDD_TODAY=2026-03-01 sh scripts/sdd-check.sh --strict
+
+# --- v6: C-04 dependency heuristic
+fixture deps
+mkdir -p src/billing && echo 'charge() { :; }' > src/billing/charge.sh
+sed 's#^| \[TODO-CLARIFY: initial modules\] | | | |$#| auth | `src/auth/` | Login | - |\n| billing | `src/billing/` | Billing | auth |#' docs/architecture.md > a && mv a docs/architecture.md
+echo '. src/auth/login.sh' >> src/billing/charge.sh
+expect 0 "allowed dependency passes" sh scripts/sdd-check.sh
+echo '. src/billing/charge.sh' >> src/auth/login.sh
+expect 1 "disallowed dependency (auth -> billing) fails" sh scripts/sdd-check.sh
+echo 'from src.billing import charge' > src/auth/py.py
+expect_out "src.billing import" "dotted import form is detected" sh scripts/sdd-check.sh
+rm src/auth/py.py
+sed 's#^\. src/billing/charge.sh$#. src/billing/charge.sh  \# sdd:allow-dep#' src/auth/login.sh > l && mv l src/auth/login.sh
+expect 0 "sdd:allow-dep marks a deliberate exception" sh scripts/sdd-check.sh
+
+# --- v6: Handoff freshness
+fixture stale-handoff
+mkdir -p changes/add-x
+printf -- '- **Capability:** `auth`\n- **Current step:** implementing\n' > changes/add-x/change.md
+git add -A && git commit -qm change
+sleep 1
+echo '# more' >> src/auth/login.sh && git commit -qam code
+expect_out "committed after its Handoff" "code committed after the Handoff is reported" sh scripts/sdd-check.sh
+fixture dirty-handoff
+mkdir -p changes/add-x
+printf -- '- **Capability:** `auth`\n- **Current step:** implementing\n' > changes/add-x/change.md
+git add -A && git commit -qm change
+echo '# more' >> src/auth/login.sh
+expect_out "uncommitted code edits" "uncommitted code with an unchanged Handoff is reported" sh scripts/sdd-check.sh
+
+# --- v6: sdd:light bounds
+fixture light-too-big
+git checkout -qb pr
+printf -- '\n### R-auth-02: A\n\n- **R-auth-02.a** [untested: new] WHEN a THEN b.\n\n### R-auth-03: B\n\n- **R-auth-03.a** [untested: new] WHEN c THEN d.\n' >> specs/auth/spec.md
+git commit -qam 'sdd:light add-ab: two things'
+expect 1 "sdd:light touching two requirements fails" sh scripts/sdd-check.sh --diff main
+
+# --- v6: extra skip pattern
+fixture skip-custom
+git checkout -qb pr
+printf 'myskip("x")\n' > tests/x.sh
+git add -A && git commit -qm skip
+expect 0 "an unknown skip marker passes by default" sh scripts/sdd-check.sh --diff main
+expect 1 "SDD_SKIP_PATTERN adds a skip marker" env SDD_SKIP_PATTERN='myskip\(' sh scripts/sdd-check.sh --diff main
+
+# --- v6: red-green
+# Test runner: sh <file> <function>. The test file calls the function named by $1.
+rg_fixture() {
+    fixture "$1"
+    git checkout -qb pr
+    printf '%s\n' "$2" '"$1"' > tests/logout_test.sh
+    printf -- '- **R-auth-01.c** [verified] WHEN logout THEN the session ends.\n  Test: `tests/logout_test.sh::test_logout`\n' >> specs/auth/spec.md
+    echo 'logout() { :; }' >> src/auth/login.sh
+    git add -A && git commit -qm "${3:-add logout}"
+}
+rg_fixture rg-good "test_logout() { grep -q 'logout()' src/auth/login.sh; } # R-auth-01.c"
+expect 0 "red-green: test fails on base code and passes on HEAD" env SDD_TEST_CMD='sh {path} {name}' sh scripts/sdd-check.sh --diff main --red-green
+expect_out "logout()" "red-green restores HEAD afterwards" cat src/auth/login.sh
+rg_fixture rg-vacuous "test_logout() { true; } # R-auth-01.c"
+expect 1 "red-green: a test that passes without the change fails the check" env SDD_TEST_CMD='sh {path} {name}' sh scripts/sdd-check.sh --diff main --red-green
+rg_fixture rg-optout "test_logout() { true; } # R-auth-01.c" "add logout
+
+sdd:existing-behavior R-auth-01.c"
+expect 0 "red-green: sdd:existing-behavior downgrades to a warning" env SDD_TEST_CMD='sh {path} {name}' sh scripts/sdd-check.sh --diff main --red-green
+rg_fixture rg-dirty "test_logout() { grep -q 'logout()' src/auth/login.sh; } # R-auth-01.c"
+echo x > untracked-change.txt && git add untracked-change.txt
+expect 1 "red-green refuses a dirty work tree" env SDD_TEST_CMD='sh {path} {name}' sh scripts/sdd-check.sh --diff main --red-green
 
 echo "passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

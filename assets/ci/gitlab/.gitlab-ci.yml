@@ -1,0 +1,58 @@
+# SDD checks for GitLab CI. Mirrors .github/workflows/sdd-check.yml from sdd-bootstrap.
+
+stages: [check]
+
+variables:
+  GIT_DEPTH: "0"
+
+.sdd-rules:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# On merge requests, --diff adds the C-06 test-weakening guard, the unarchived-change guard,
+# sdd:light bounds and drift/spec-edit warnings.
+sdd-integrity:
+  extends: .sdd-rules
+  stage: check
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache git
+  script:
+    - |
+      if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then
+        git fetch -q origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        sh scripts/sdd-check.sh --strict --diff "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+      else
+        sh scripts/sdd-check.sh
+      fi
+
+# C-01. Scans the full git history; fails on any finding. Values are redacted in the log.
+secret-scan:
+  extends: .sdd-rules
+  stage: check
+  image:
+    name: ghcr.io/gitleaks/gitleaks:v8.18.4
+    entrypoint: [""]
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - gitleaks detect --source . --redact --no-banner
+
+project-checks:
+  extends: .sdd-rules
+  stage: check
+  image: {{CI_IMAGE}}
+  variables:
+    GIT_DEPTH: "0"
+    SDD_TEST_CMD: "{{CMD_TEST_ONE}}"
+  script:
+    - echo "Project checks"
+    - {{CMD_BUILD}}
+    - {{CMD_LINT}}
+    - {{CMD_TYPECHECK}}
+    - {{CMD_TEST}}
+    - |
+      if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ] && [ -n "$SDD_TEST_CMD" ]; then
+        git fetch -q origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        sh scripts/sdd-check.sh --diff "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" --red-green
+      fi

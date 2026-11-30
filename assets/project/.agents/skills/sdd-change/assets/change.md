@@ -1,13 +1,13 @@
 # Change: <short title>
 
 > **Light change steps.** Delete this block when the proposal is written.
-> 1. Read the capability's spec and `docs/decisions/INDEX.md`. Fill the sections below; follow "Writing requirements" in the skill.
+> 1. Read the capability's spec and `docs/decisions/INDEX.md`. Fill the sections below following `authoring.md`.
 > 2. Stop for explicit approval, unless the user's first prompt pre-authorized this change and no `[TODO-CLARIFY]` remains. A PR containing only this folder is a valid way to ask.
 > 3. Implement and test per "Test rules". Keep the checklist and Handoff current.
 > 4. Scope grows (another module, a public contract, a rejected alternative)? Add `design.md` and `tasks.md` here, read `cycle.md`, and stop for approval again.
 > 5. Archive in the same branch: merge the delta into `specs/<capability>/spec.md` with each criterion's real status, update its Code paths in `specs/INDEX.md`, move this folder to `changes/archive/YYYY-MM-DD-<slug>/`.
 >
-> Pre-authorized and only one requirement? You may skip this folder: change spec, code and tests in one commit whose message starts `sdd:light <slug>: <why>`.
+> Pre-authorized and only one requirement added or modified in one spec? You may skip this folder: change spec, code and tests in commits whose message starts `sdd:light <slug>: <why>`. CI rejects an `sdd:light` PR that touches more.
 
 ## Why
 

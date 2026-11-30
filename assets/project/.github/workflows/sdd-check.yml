@@ -15,7 +15,12 @@ jobs:
           fetch-depth: 0
 
       - name: Run SDD integrity check
-        run: sh scripts/sdd-check.sh
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            sh scripts/sdd-check.sh --strict
+          else
+            sh scripts/sdd-check.sh
+          fi
 
       - name: Remind reviewer to check for silent spec drift
         if: github.event_name == 'pull_request'
@@ -23,8 +28,19 @@ jobs:
           base="${GITHUB_BASE_REF:-main}"
           sdd_changed=$(git diff --name-only "origin/$base...HEAD" -- specs/ changes/ || true)
           code_changed=$(git diff --name-only "origin/$base...HEAD" -- ':!specs/' ':!docs/' ':!changes/' ':!.github/' ':!.agents/' || true)
-          if [ -n "$code_changed" ] && [ -z "$sdd_changed" ]; then
-            echo "::notice::Source files changed without updating specs/ or changes/. Confirm no observable behavior drifted (check specs/INDEX.md)."
+          opt_out=$(git log "origin/$base..HEAD" --format=%B | grep -i 'sdd:no-spec-change' || true)
+          if [ -n "$code_changed" ] && [ -z "$sdd_changed" ] && [ -z "$opt_out" ]; then
+            echo "::notice::Source files changed without updating specs/ or changes/. Confirm no observable behavior drifted (or add 'sdd:no-spec-change' to a commit message)."
+          fi
+
+      - name: Warn on direct spec edits without an archived change
+        if: github.event_name == 'pull_request'
+        run: |
+          base="${GITHUB_BASE_REF:-main}"
+          spec_changed=$(git diff --name-only "origin/$base...HEAD" -- 'specs/*/spec.md' || true)
+          archive_added=$(git diff --name-only --diff-filter=A "origin/$base...HEAD" -- 'changes/archive/' || true)
+          if [ -n "$spec_changed" ] && [ -z "$archive_added" ]; then
+            echo "::warning::specs/*/spec.md changed without a new folder in changes/archive/. Confirm this is a bug-fix status update rather than a direct spec edit."
           fi
 
       - name: Guard against weakened tests without spec changes (C-06)
@@ -36,16 +52,22 @@ jobs:
             removed_refs=$(git diff "origin/$base...HEAD" -- ':!specs/' ':!docs/' ':!changes/' | grep -E '^-.*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+' || true)
             added_skips=$(git diff "origin/$base...HEAD" -- ':!specs/' ':!docs/' ':!changes/' | grep -E '^\+.*\b(pytest\.mark\.skip|pytest\.mark\.xfail|it\.skip|test\.skip|describe\.skip|\.only\()' || true)
             if [ -n "$removed_refs" ] || [ -n "$added_skips" ]; then
-              echo "::warning::Possible test weakening (C-06) without a spec change. Reviewer must confirm."
-              [ -n "$removed_refs" ] && echo "Removed criterion refs:" && echo "$removed_refs"
-              [ -n "$added_skips" ] && echo "Added test skips:" && echo "$added_skips"
+              echo "::error::Test weakening detected (C-06) without a corresponding spec change."
+              if [ -n "$removed_refs" ]; then
+                echo "Removed criterion refs:"
+                echo "$removed_refs"
+              fi
+              if [ -n "$added_skips" ]; then
+                echo "Added test skips:"
+                echo "$added_skips"
+              fi
+              exit 1
             fi
           fi
 
-      # Uncomment and wire your stack-specific commands from AGENTS.md:
-      # - name: Build / Lint / Type-check / Test
-      #   run: |
-      #     <CMD_BUILD>
-      #     <CMD_LINT>
-      #     <CMD_TYPECHECK>
-      #     <CMD_TEST>
+      - name: Build, lint, type-check, and test
+        run: |
+          {{CMD_BUILD}}
+          {{CMD_LINT}}
+          {{CMD_TYPECHECK}}
+          {{CMD_TEST}}

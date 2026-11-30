@@ -2,7 +2,7 @@
 name: sdd-change
 description: The change cycle for this repository - how to classify, propose, get approval for, implement, verify and archive a change, and how to record a reversed approach. Use when a task adds, changes or removes observable behavior, fixes a bug, or refactors across modules.
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
 ---
 
 # Change cycle
@@ -60,6 +60,8 @@ Writing requirements:
 ## 4. Approval gate
 
 Present the change folder and stop. Implement only after an explicit approval. If the approver changes the proposal, update the files first.
+
+**Pre-authorized Light changes:** if the user explicitly requested "propose and implement" in their initial prompt for a bounded Light change (and no `[TODO-CLARIFY]` items remain), you may proceed directly to step 5. Full changes and any in-place escalation always require an explicit stop-and-wait approval.
 
 ## 5. Implement
 

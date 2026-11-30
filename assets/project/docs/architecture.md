@@ -17,7 +17,7 @@ How {{PROJECT_NAME}} is divided and which parts may depend on which. Read this b
 
 ## Enforcement
 
-[TODO-CLARIFY: dependency-boundary check and the command that runs it]
+[TODO-CLARIFY: dependency-boundary check and the command that runs it (e.g. `import-linter` for Python, `dependency-cruiser` for JS/TS, `ArchUnit` for JVM)]
 
 Until a check exists, these rules are enforced by review only.
 

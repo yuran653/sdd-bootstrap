@@ -12,7 +12,7 @@ target=${1:-.}
 cd "$target"
 
 paths=""
-for p in AGENTS.md CLAUDE.md docs specs; do
+for p in AGENTS.md CLAUDE.md docs specs .github/workflows/sdd-check.yml; do
     [ -e "$p" ] && paths="$paths $p"
 done
 

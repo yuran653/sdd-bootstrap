@@ -1,15 +1,17 @@
 #!/bin/sh
 # Stack-agnostic SDD integrity check for bootstrapped repositories.
 # Checks:
-#   1. Every [verified] criterion ID (R-<cap>-NN.x) in specs/*/spec.md is referenced in non-spec files (tests).
+#   1. Every [verified] criterion ID (R-<cap>-NN.x) in specs/*/spec.md has a valid Test: <path>::<name>
+#      reference whose file exists and contains the criterion ID (optionally restricted by SDD_TEST_PATHS).
 #   2. Every [untested: ...] or [drift: ...] criterion includes a non-empty reason.
 #   3. Surfaces all active [drift: ...] and [untested: ...] items; --strict fails on unresolved [drift].
 #   4. No duplicate requirement or criterion IDs across specs/*/spec.md.
 #   5. specs/INDEX.md lists every specs/<cap>/spec.md; docs/decisions/INDEX.md lists every ADR-*.md.
 #   6. No open [TODO-CLARIFY] items remain in specs/.
-#   7. AGENTS.md stays thin (warns > 80 lines; --strict fails > 120 lines).
+#   7. Context size budgets: AGENTS.md (warn > 80, --strict fail > 120),
+#      specs/INDEX.md and docs/decisions/INDEX.md (warn > 100, --strict fail > 150).
 #   8. With --strict: fails if any unarchived change folder exists under changes/ (excluding archive/).
-# Usage: sh scripts/sdd-check.sh [--strict]
+# Usage: [SDD_TEST_PATHS="tests"] sh scripts/sdd-check.sh [--strict]
 
 set -eu
 
@@ -25,7 +27,21 @@ err() {
     fail=1
 }
 
-# 1–6: Check specs/*/spec.md
+check_line_budget() {
+    file="$1"
+    warn_limit="$2"
+    strict_limit="$3"
+    if [ -f "$file" ]; then
+        lines=$(wc -l < "$file" | tr -d ' ')
+        if [ "$strict" -eq 1 ] && [ "$lines" -gt "$strict_limit" ]; then
+            err "$file is $lines lines (strict limit: $strict_limit). Prune or move detail out."
+        elif [ "$lines" -gt "$warn_limit" ]; then
+            echo "WARN: $file is $lines lines (recommended <= $warn_limit)."
+        fi
+    fi
+}
+
+# 1-6: Check specs/*/spec.md
 spec_files=$(find specs -mindepth 2 -maxdepth 2 -name 'spec.md' 2>/dev/null | sort || true)
 
 if [ -n "$spec_files" ]; then
@@ -69,15 +85,53 @@ if [ -n "$spec_files" ]; then
         echo "$untested_items"
     fi
 
-    # Check every [verified] criterion ID appears outside specs/, docs/, and changes/
-    verified_ids=$(grep -hE '^\- \*\*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+\*\* \[verified\]' $spec_files 2>/dev/null \
-        | sed -E 's/^\- \*\*(R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+)\*\*.*/\1/' | sort -u || true)
-
-    for cid in $verified_ids; do
-        found=$(grep -rl --exclude-dir=.git --exclude-dir=specs --exclude-dir=docs --exclude-dir=changes --exclude-dir=.agents "$cid" . 2>/dev/null || true)
-        if [ -z "$found" ]; then
-            err "Verified criterion $cid is not referenced in any test/source file"
-        fi
+    # Check every [verified] criterion ID has a valid Test: <path>::<name> and is referenced in that test file
+    for sf in $spec_files; do
+        awk '
+            /^- \*\*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+\*\* \[verified\]/ {
+                line = $0
+                sub(/^- \*\*/, "", line)
+                sub(/\*\*.*/, "", line)
+                cid = line
+                if (getline nextline > 0) {
+                    if (nextline ~ /^[[:space:]]*Test:[[:space:]]*`?[^`]+`?/) {
+                        tref = nextline
+                        sub(/^[[:space:]]*Test:[[:space:]]*`?/, "", tref)
+                        sub(/`?[[:space:]]*$/, "", tref)
+                        print cid "\t" tref
+                    } else {
+                        print cid "\tMISSING"
+                    }
+                } else {
+                    print cid "\tMISSING"
+                }
+            }
+        ' "$sf" | while IFS="$(printf '\t')" read -r cid tref; do
+            if [ "$tref" = "MISSING" ] || [ "$tref" = "none" ]; then
+                err "Verified criterion $cid in $sf is missing a 'Test: <path>::<test name>' reference"
+                continue
+            fi
+            tpath=${tref%%::*}
+            if [ ! -f "$tpath" ]; then
+                err "Verified criterion $cid in $sf references missing test file: $tpath"
+                continue
+            fi
+            if [ -n "${SDD_TEST_PATHS:-}" ]; then
+                in_test_path=0
+                for tp in $SDD_TEST_PATHS; do
+                    case "$tpath" in
+                        "$tp"|"$tp"/*) in_test_path=1 ;;
+                    esac
+                done
+                if [ "$in_test_path" -eq 0 ]; then
+                    err "Verified criterion $cid test file '$tpath' is outside SDD_TEST_PATHS ($SDD_TEST_PATHS)"
+                    continue
+                fi
+            fi
+            if ! grep -qF "$cid" "$tpath" 2>/dev/null; then
+                err "Verified criterion $cid is not referenced inside its declared test file: $tpath"
+            fi
+        done
     done
 
     # Check specs/INDEX.md lists every capability spec
@@ -108,15 +162,10 @@ if [ -n "$adr_files" ]; then
     fi
 fi
 
-# 7: Check AGENTS.md size budget
-if [ -f AGENTS.md ]; then
-    agents_lines=$(wc -l < AGENTS.md | tr -d ' ')
-    if [ "$strict" -eq 1 ] && [ "$agents_lines" -gt 120 ]; then
-        err "AGENTS.md is $agents_lines lines (strict limit: 120). Move detail to skills or docs/."
-    elif [ "$agents_lines" -gt 80 ]; then
-        echo "WARN: AGENTS.md is $agents_lines lines (recommended <= 80). Keep always-loaded context thin."
-    fi
-fi
+# 7: Check context size budgets
+check_line_budget AGENTS.md 80 120
+check_line_budget specs/INDEX.md 100 150
+check_line_budget docs/decisions/INDEX.md 100 150
 
 # 8: Check unarchived changes
 open_changes=$(find changes -mindepth 1 -maxdepth 1 -type d ! -name 'archive' 2>/dev/null | sort || true)

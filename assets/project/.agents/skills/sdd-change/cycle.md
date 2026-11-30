@@ -1,6 +1,6 @@
-# Light and Full cycle
+# Full cycle
 
-Steps 1 to 7 for Light and Full behavior changes. Classification, test rules, decisions and drift are in `SKILL.md` next to this file.
+Steps 1 to 7 for Full behavior changes, and for Light changes escalated in place. Classification, writing requirements, test rules, decisions and drift are in `SKILL.md` next to this file.
 
 ## 1. Read
 
@@ -8,10 +8,7 @@ Steps 1 to 7 for Light and Full behavior changes. Classification, test rules, de
 
 ## 2. Propose
 
-Create `changes/<slug>/`, where `<slug>` is a short kebab-case phrase starting with a verb (`add-csv-export`). Read only the template(s) for your path.
-
-- **Light:** fill `changes/<slug>/change.md` from `assets/change.md`: intent, scope, `ADDED`/`MODIFIED`/`REMOVED` delta, verification plan, handoff.
-- **Full:** fill four files from `assets/`:
+Create `changes/<slug>/`, where `<slug>` is a short kebab-case phrase starting with a verb (`add-csv-export`). Fill four files from `assets/`:
 
 | File | Content |
 |---|---|
@@ -20,22 +17,13 @@ Create `changes/<slug>/`, where `<slug>` is a short kebab-case phrase starting w
 | `design.md` | How: modules and files touched, contract and data changes, alternatives rejected, and which test verifies each criterion. |
 | `tasks.md` | Ordered tasks, each one independently verifiable step with its own check, and the handoff. |
 
-**In-place escalation:** if a Light change grows (crosses a module boundary, touches a public contract, or needs a rejected-alternative decision), add `design.md` and `tasks.md` to the same folder and return to step 3. Never open a second change folder.
-
-Writing requirements:
-
-- One requirement is one statement, observable from outside: condition, behavior, result. "Improve", "optimize" and "make robust" are not requirements; restate them as something a test can fail.
-- No implementation detail in a spec or delta. Class names, functions and libraries belong in `design.md`.
-- IDs: requirement `R-<capability>-NN`, criterion `R-<capability>-NN.a`, `.b`, and so on. Take the next free number in that capability's spec. IDs are never reused.
-- Every requirement has at least one acceptance criterion written as WHEN / THEN.
-- Unknowns are written `[TODO-CLARIFY: <question>]` and asked, not assumed.
-- The spec is not rewritten to match existing code. If they disagree, that is a bug or a proposed change, and you say which.
+Follow "Writing requirements" in `SKILL.md`. An escalated Light change keeps its `change.md` as the delta and adds `design.md` and `tasks.md` to the same folder; never open a second change folder.
 
 ## 3. Approval gate
 
 Present the change folder and stop. Implement only after explicit approval. If the approver changes the proposal, update the files first. A pull request that contains only the change folder is a valid way to ask: CI passes it, and fails only when code merges while the folder is unarchived.
 
-**Pre-authorized Light changes:** if the user's initial prompt explicitly asked to propose and implement a bounded Light change, and no `[TODO-CLARIFY]` remains, go to step 4. Full changes and any in-place escalation always stop for approval.
+Full changes and escalated Light changes always stop here for approval.
 
 ## 4. Implement
 
@@ -47,7 +35,7 @@ Problems outside the change's scope are reported, not fixed.
 
 ## 5. Verify
 
-Run every command in `AGENTS.md`, including `sh scripts/sdd-check.sh`. A check you invented does not count. Apply the test rules in `SKILL.md`.
+Run every command in `AGENTS.md`, including `sh scripts/sdd-check.sh`. A check you invented does not count. Apply "Test rules" in `SKILL.md`.
 
 ## 6. Archive
 

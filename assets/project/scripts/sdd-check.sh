@@ -13,8 +13,11 @@
 #   6. Lists active [drift] and [untested] criteria, and each open change folder with its
 #      Handoff "Current step".
 #   7. Context budgets: AGENTS.md (warn > 80 lines), specs/INDEX.md and
-#      docs/decisions/INDEX.md (warn > 100). Code paths in specs/INDEX.md that no longer exist.
-# --strict: budgets fail at 120 / 150 lines; missing Code paths fail.
+#      docs/decisions/INDEX.md (warn > 100). Paths in specs/INDEX.md (Code paths) and
+#      docs/architecture.md (module Path) that no longer exist.
+#   8. C-05: each ADR's "Do not" line is in docs/decisions/INDEX.md, and an ADR it supersedes
+#      has Status "superseded".
+# --strict: budgets fail at 120 / 150 lines; missing paths fail.
 # --diff <base-ref>: pull-request checks against <base-ref> (see check_diff below).
 # --affected <path>...: print the capabilities whose Code paths cover the given paths, then exit.
 #
@@ -41,19 +44,21 @@ say() { # level message
 err() { say FAIL "$1" >&2; fail=1; }
 warn() { say WARN "$1"; }
 
-# Prints "<capability><TAB><code path>" for every backticked Code path in specs/INDEX.md.
-index_code_paths() {
-    [ -f specs/INDEX.md ] || return 0
-    awk -F'|' 'NF >= 5 {
-        cap = $2; gsub(/[ `]/, "", cap)
-        if (cap == "" || cap == "Capability" || cap ~ /^:?-+:?$/) next
-        cp = $4
+# table_paths <file> <column>: prints "<first column><TAB><path>" for every backticked path
+# in that column of the file's markdown tables (header and separator rows skipped).
+table_paths() {
+    [ -f "$1" ] || return 0
+    awk -F'|' -v col="$2" 'NF >= 5 {
+        name = $2; gsub(/[ `]/, "", name)
+        if (name == "" || name == "Capability" || name == "Module" || name ~ /^:?-+:?$/) next
+        cp = $(col + 1)
         while (match(cp, /`[^`]+`/)) {
-            print cap "\t" substr(cp, RSTART + 1, RLENGTH - 2)
+            print name "\t" substr(cp, RSTART + 1, RLENGTH - 2)
             cp = substr(cp, RSTART + RLENGTH)
         }
-    }' specs/INDEX.md
+    }' "$1"
 }
+index_code_paths() { table_paths specs/INDEX.md 3; }
 
 # Prints every capability name in the first column of specs/INDEX.md.
 index_caps() {
@@ -183,13 +188,15 @@ $untested_items"
     fi
 }
 
-check_code_paths() {
-    rows=$(index_code_paths)
+# Paths named in specs/INDEX.md (Code paths) and docs/architecture.md (module Path) must exist.
+check_paths() {
+    rows=$( { table_paths specs/INDEX.md 3 | sed 's/^/specs\/INDEX.md capability /'
+              table_paths docs/architecture.md 2 | sed 's/^/docs\/architecture.md module /'; } )
     [ -n "$rows" ] || return 0
-    while IFS="$tab" read -r cap cp; do
+    while IFS="$tab" read -r owner cp; do
         case "$cp" in *'*'*|*'?'*|*'['*) continue ;; esac
         if [ ! -e "$cp" ]; then
-            msg="Code path '$cp' of capability '$cap' in specs/INDEX.md does not exist. Update the map."
+            msg="Path '$cp' of $owner does not exist. Update the map."
             if [ "$strict" -eq 1 ]; then err "$msg"; else warn "$msg"; fi
         fi
     done <<EOF
@@ -197,16 +204,36 @@ $rows
 EOF
 }
 
+# section <file> <heading>: prints the non-empty lines under "## <heading>" up to the next "## ".
+section() {
+    awk -v h="## $2" '$0 == h { on = 1; next } /^## / { on = 0 } on && NF' "$1"
+}
+
+# C-05: every ADR is indexed, its "Do not" line reaches the index, and what it supersedes says so.
 check_decisions() {
     adr_files=$(find docs/decisions -maxdepth 1 -name 'ADR-*.md' 2>/dev/null | sort || true)
     [ -n "$adr_files" ] || return 0
-    if [ ! -f docs/decisions/INDEX.md ]; then
-        err "docs/decisions/INDEX.md is missing"
+    idx=docs/decisions/INDEX.md
+    if [ ! -f "$idx" ]; then
+        err "$idx is missing"
         return 0
     fi
+    index_do_not=$(section "$idx" "Do not")
     for af in $adr_files; do
         adr_id=$(basename "$af" | sed -E 's/^(ADR-[0-9]+).*/\1/')
-        grep -qF "$adr_id" docs/decisions/INDEX.md || err "Decision record '$(basename "$af")' is missing from docs/decisions/INDEX.md"
+        grep -qF "$adr_id" "$idx" || err "Decision record '$(basename "$af")' is missing from $idx"
+        do_not=$(section "$af" "Do not" | grep -viE '^(none\.?|<.*>)$' || true)
+        if [ -n "$do_not" ] && ! printf '%s\n' "$index_do_not" | grep -qF "($adr_id)"; then
+            err "$adr_id has a 'Do not' line that is missing from the 'Do not' list in $idx (end it with '($adr_id)')"
+        fi
+        for old in $(sed -nE 's/^- Supersedes: *(.*)$/\1/p' "$af" | grep -oE 'ADR-[0-9]+' || true); do
+            old_file=$(find docs/decisions -maxdepth 1 -name "$old-*.md" | head -n 1)
+            if [ -z "$old_file" ]; then
+                err "$adr_id supersedes $old, which has no file in docs/decisions/"
+            elif ! grep -qiE '^- Status:.*superseded' "$old_file"; then
+                err "$adr_id supersedes $old, but $old_file does not have 'Status: superseded by $adr_id'"
+            fi
+        done
     done
 }
 
@@ -216,11 +243,19 @@ open_changes() {
 
 report_open_changes() {
     for d in $(open_changes); do
-        step=$(grep -hE '^- \*\*Current step:\*\*' "$d"/change.md "$d"/tasks.md 2>/dev/null | head -n 1 | sed -E 's/^- \*\*Current step:\*\* *//' || true)
-        if [ -n "$step" ]; then
-            say INFO "Open change $d - current step: $step"
-        else
+        files=$(ls "$d"/change.md "$d"/tasks.md 2>/dev/null || true)
+        # shellcheck disable=SC2086
+        step=$( [ -z "$files" ] || grep -hE '^- \*\*Current step:\*\*' $files | head -n 1 | sed -E 's/^- \*\*Current step:\*\* *//')
+        # shellcheck disable=SC2086
+        done_n=$( [ -z "$files" ] || cat $files | grep -cE '^[[:space:]]*- \[[xX]\]' || true)
+        # shellcheck disable=SC2086
+        open_n=$( [ -z "$files" ] || cat $files | grep -cE '^[[:space:]]*- \[ \]' || true)
+        if [ -z "$step" ]; then
             warn "Open change $d has no Handoff 'Current step' in change.md or tasks.md"
+        elif printf '%s' "$step" | grep -q '<'; then
+            warn "Open change $d: Handoff 'Current step' is still the template placeholder"
+        else
+            say INFO "Open change $d - current step: $step; checklist ${done_n:-0}/$(( ${done_n:-0} + ${open_n:-0} )) done"
         fi
     done
 }
@@ -254,32 +289,54 @@ $open"
 
     spec_changed=$(printf '%s\n' "$changed" | grep -E '^specs/[^/]+/spec\.md$' || true)
     archive_added=$(git diff --name-only --diff-filter=A "$base...HEAD" -- changes/archive/ || true)
-    if [ -n "$spec_changed" ] && [ -z "$archive_added" ]; then
-        warn "specs/*/spec.md changed without a new folder in changes/archive/. Confirm this is a bug-fix status update, not a direct spec edit."
+    if [ -n "$spec_changed" ] && [ -z "$archive_added" ] \
+        && ! git log "$base..HEAD" --format=%B | grep -qi 'sdd:light'; then
+        warn "specs/*/spec.md changed without a new folder in changes/archive/ or an 'sdd:light' commit. Confirm this is a bug-fix status update, not a direct spec edit."
     fi
 
-    new_drift=$(git diff "$base...HEAD" -- specs/ | grep -E '^\+[^+].*\[drift:' || true)
+    new_drift=$(git diff "$base...HEAD" -- specs/ | grep -E '^\+.*\[drift:' | grep -vE '^\+\+\+ ' || true)
     [ -z "$new_drift" ] || warn "This PR adds [drift] criteria:
 $new_drift"
 
-    # C-06: a criterion ID cited by tests disappears, or a skip is added, without the spec changing it.
+    # C-06. A criterion change is "substantive" when the criterion is added, removed, or its
+    # WHEN/THEN text changes. A status-only edit ([verified] -> [untested: ...]) is not, so it
+    # cannot license dropping a test.
+    spec_delta=$(git diff "$base...HEAD" -- specs/ | awk '
+        /^[-+]/ && !/^(---|\+\+\+) / {
+            sign = substr($0, 1, 1); line = substr($0, 2)
+            if (!match(line, /^- \*\*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+\*\*/)) next
+            id = substr(line, 5, RLENGTH - 6)
+            txt = substr(line, RLENGTH + 1); gsub(/\[[^]]*\]/, "", txt); gsub(/[[:space:]]+/, " ", txt)
+            st = (line ~ /\[verified\]/) ? "v" : "o"
+            if (sign == "-") { old[id] = txt; ost[id] = st } else { new[id] = txt; nst[id] = st }
+            ids[id] = 1
+        }
+        END {
+            for (id in ids) {
+                if (!(id in old) || !(id in new) || old[id] != new[id]) print "SUBST\t" id
+                else if (ost[id] == "v" && nst[id] == "o") print "DOWN\t" id
+            }
+        }')
+    subst_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^SUBST.//p')
+    down_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^DOWN.//p' | tr '\n' ' ')
+    [ -z "$down_ids" ] || warn "Criteria downgraded from [verified] with unchanged text (needs reviewer approval): $down_ids"
+
     id_re='R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+'
     test_diff=$(git diff "$base...HEAD" -- . ':!specs/' ':!docs/' ':!changes/' ':!.agents/' ':!.github/' ':!scripts/sdd-check.sh')
-    removed_ids=$(printf '%s\n' "$test_diff" | grep -E '^-[^-]' | grep -oE "$id_re" | sort -u || true)
-    added_ids=$(printf '%s\n' "$test_diff" | grep -E '^\+[^+]' | grep -oE "$id_re" | sort -u || true)
-    spec_ids=$(git diff "$base...HEAD" -- specs/ | grep -E '^[-+][^-+]' | grep -oE "$id_re" | sort -u || true)
+    removed_ids=$(printf '%s\n' "$test_diff" | grep -E '^-' | grep -vE '^--- ' | grep -oE "$id_re" | sort -u || true)
+    added_ids=$(printf '%s\n' "$test_diff" | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -oE "$id_re" | sort -u || true)
     lost=""
     for id in $removed_ids; do
         printf '%s\n' "$added_ids" | grep -qxF "$id" && continue
-        printf '%s\n' "$spec_ids" | grep -qxF "$id" && continue
+        printf '%s\n' "$subst_ids" | grep -qxF "$id" && continue
         lost="$lost $id"
     done
-    [ -z "$lost" ] || err "C-06: tests no longer cite these criteria and the spec does not change them:$lost"
+    [ -z "$lost" ] || err "C-06: tests no longer cite these criteria, and the spec does not add, remove or reword them:$lost"
 
     skip_re='(pytest\.mark\.(skip|xfail)|pytest\.skip\(|unittest\.skip|(it|test|describe)\.(skip|only|todo)\(|(^|[^A-Za-z_.])(xit|xdescribe|xtest)\(|@(Disabled|Ignore)|t\.Skip(Now|f)?\(|#\[ignore\]|Skip *= *")'
-    skips=$(printf '%s\n' "$test_diff" | grep -E '^\+[^+]' | grep -E "$skip_re" || true)
-    if [ -n "$skips" ] && [ -z "$spec_ids" ]; then
-        err "C-06: test skips added without a spec change:
+    skips=$(printf '%s\n' "$test_diff" | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -E "$skip_re" || true)
+    if [ -n "$skips" ] && [ -z "$subst_ids" ]; then
+        err "C-06: test skips added without a substantive spec change:
 $skips"
     fi
 }
@@ -294,7 +351,7 @@ while [ $# -gt 0 ]; do
 done
 
 check_specs
-check_code_paths
+check_paths
 check_decisions
 check_line_budget AGENTS.md 80 120
 check_line_budget specs/INDEX.md 100 150

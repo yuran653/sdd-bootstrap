@@ -27,6 +27,12 @@ jobs:
             sh scripts/sdd-check.sh
           fi
 
+      # C-01. Scans the full git history; fails on any finding. Values are redacted in the log.
+      - name: Secret scan (gitleaks)
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.18.4 detect --source=/repo --redact --no-banner
+
       - name: Build, lint, type-check, and test
         run: |
           {{CMD_BUILD}}

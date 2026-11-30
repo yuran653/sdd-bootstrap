@@ -14,3 +14,17 @@ jobs:
         run: sh scripts/test.sh
       - name: Self-test (bash)
         run: bash scripts/test.sh
+
+  # Runs the template's gitleaks step verbatim on this repository, so the pinned image and
+  # flags are proven on a real runner.
+  template-secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run the template's secret-scan step
+        run: |
+          cmd=$(awk '/name: Secret scan/{f=1;next} f&&/^ *run: >/{r=1;next} r&&/^ *$/{exit} r{printf "%s ", $0}' assets/project/.github/workflows/sdd-check.yml)
+          echo "$cmd"
+          sh -c "$cmd"

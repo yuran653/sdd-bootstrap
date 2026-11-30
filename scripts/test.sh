@@ -157,5 +157,95 @@ git checkout -qb pr
 echo 'x' >> src/auth/login.sh && git commit -qam code
 expect_out "Capabilities touched: auth" "code-only PR warning names the capability" sh scripts/sdd-check.sh --diff main
 
+# --- v5: status-only downgrade no longer licenses dropping a test
+fixture downgrade
+git checkout -qb pr
+sed 's/\*\*R-auth-01.a\*\* \[verified\]/**R-auth-01.a** [untested: flaky]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+echo 'test_login_starts_session() { :; }' > tests/auth_test.sh
+git commit -qam downgrade
+expect 1 "status-only downgrade does not license dropping a citation" sh scripts/sdd-check.sh --diff main
+expect_out "downgraded" "status-only downgrade is reported" sh scripts/sdd-check.sh --diff main
+
+fixture remove-criterion
+git checkout -qb pr
+grep -v 'R-auth-01.a\*\*\|auth_test.sh::' specs/auth/spec.md > s && mv s specs/auth/spec.md
+echo 'test_login_starts_session() { :; }' > tests/auth_test.sh
+git commit -qam remove
+expect 0 "removing the criterion licenses dropping its citation" sh scripts/sdd-check.sh --diff main
+
+fixture skip-status-only
+git checkout -qb pr
+sed 's/\[untested: needs clock control\]/[drift: wrong timeout]/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+printf '@Disabled\nvoid t() {}\n' > tests/T.java
+git add -A && git commit -qm skip
+expect 1 "a status-only spec edit does not license a skip" sh scripts/sdd-check.sh --diff main
+
+fixture skip-reworded
+git checkout -qb pr
+sed 's/WHEN idle 30 min/WHEN idle 15 min/' specs/auth/spec.md > s && mv s specs/auth/spec.md
+printf '@Disabled\nvoid t() {}\n' > tests/T.java
+git add -A && git commit -qm skip
+expect 0 "a reworded criterion licenses a skip" sh scripts/sdd-check.sh --diff main
+
+fixture light-commit
+git checkout -qb pr
+printf -- '- **R-auth-01.c** [untested: new] WHEN x THEN y.\n' >> specs/auth/spec.md
+git commit -qam 'sdd:light add-x: tiny'
+out=$(sh scripts/sdd-check.sh --diff main 2>&1 || true)
+if printf '%s' "$out" | grep -q 'direct spec edit'; then failed=$((failed + 1)); echo "not ok - sdd:light commit suppresses the spec-edit warning"; else passed=$((passed + 1)); fi
+
+# --- v5: C-05 decision records
+fixture adr
+cat > docs/decisions/ADR-0001-orm.md <<'EOF'
+# ADR-0001: ORM
+- Status: accepted
+- Supersedes: none
+
+## Do not
+
+None.
+EOF
+cat > docs/decisions/ADR-0002-raw-sql.md <<'EOF'
+# ADR-0002: Raw SQL
+- Status: accepted
+- Supersedes: ADR-0001
+
+## Do not
+
+- Do not use the ORM for reports: too slow. (ADR-0002)
+EOF
+printf '| ADR-0001 | ORM | accepted | 2026-01-01 |\n| ADR-0002 | Raw SQL | accepted | 2026-02-01 |\n' >> docs/decisions/INDEX.md
+expect_out "ADR-0002 has a 'Do not' line" "ADR Do-not line missing from the index fails" sh scripts/sdd-check.sh
+expect_out "does not have 'Status: superseded" "superseded ADR without that status fails" sh scripts/sdd-check.sh
+sed 's/^None yet\.$/- Do not use the ORM for reports: too slow. (ADR-0002)/' docs/decisions/INDEX.md > i && mv i docs/decisions/INDEX.md
+sed 's/^- Status: accepted$/- Status: superseded by ADR-0002/' docs/decisions/ADR-0001-orm.md > a && mv a docs/decisions/ADR-0001-orm.md
+expect 0 "consistent ADRs and index pass" sh scripts/sdd-check.sh --strict
+
+# --- v5: architecture paths and Handoff
+fixture arch
+sed 's#^| \[TODO-CLARIFY: initial modules\] | | | |$#| auth | `src/auth/` | Login | - |\n| billing | `src/billing/` | Billing | auth |#' docs/architecture.md > a && mv a docs/architecture.md
+expect_out "src/billing/" "missing architecture module path is reported" sh scripts/sdd-check.sh
+expect 1 "missing architecture module path fails --strict" sh scripts/sdd-check.sh --strict
+
+fixture handoff
+mkdir -p changes/add-x
+cp .agents/skills/sdd-change/assets/change.md changes/add-x/change.md
+expect_out "still the template placeholder" "unfilled Handoff is reported" sh scripts/sdd-check.sh
+sed 's/^- \*\*Current step:\*\* .*/- **Current step:** implementing/; s/^- \[ \] Tests cite/- [x] Tests cite/' changes/add-x/change.md > c && mv c changes/add-x/change.md
+expect_out "checklist 1/3 done" "Handoff progress is reported" sh scripts/sdd-check.sh
+
+# --- v5: brownfield appends
+d="$work/brown" && mkdir -p "$d" && cd "$d"
+printf '# Existing\n\nOur rules.\n' > AGENTS.md
+printf 'Use pnpm.\n' > CLAUDE.md
+sh "$root/scripts/bootstrap.sh" . >/dev/null
+sh "$root/scripts/bootstrap.sh" . >/dev/null
+expect_out "Our rules." "existing AGENTS.md content is kept" cat AGENTS.md
+n=$(grep -c 'sdd:begin' AGENTS.md)
+if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - SDD block appended exactly once (got $n)"; fi
+n=$(grep -c '^@AGENTS.md$' CLAUDE.md)
+if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - CLAUDE.md imports AGENTS.md exactly once (got $n)"; fi
+expect_out "Use pnpm." "existing CLAUDE.md content is kept" cat CLAUDE.md
+
 echo "passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

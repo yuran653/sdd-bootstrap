@@ -21,7 +21,7 @@ Modules: <name - responsibility - may depend on>, ...
 
 Agents with skill discovery can be asked simply to "bootstrap this repository with sdd-bootstrap" plus the same inputs. Anything you leave out is written as `[TODO-CLARIFY: ...]`, never guessed.
 
-For **existing (brownfield) repositories**, preview first with `sh scripts/bootstrap.sh --dry-run <target>`—existing files are never overwritten, and only missing SDD scaffolding is added.
+For **existing (brownfield) repositories**, preview first with `sh scripts/bootstrap.sh --dry-run <target>`—existing files are never overwritten; only missing SDD scaffolding is added, plus a marked SDD block appended to an existing `AGENTS.md` and an `@AGENTS.md` import to an existing `CLAUDE.md`. Existing capabilities are mapped in `specs/INDEX.md`; their specs are written the first time they change.
 
 ## What it creates
 
@@ -35,21 +35,21 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 | `specs/` | One spec per capability, describing current behavior |
 | `changes/` | One folder per change in progress; finished ones move to `changes/archive/` |
 | `scripts/sdd-check.sh` | SDD integrity check: criterion statuses and test links, indexes, budgets; `--diff` for PR guards; `--affected` maps files to capabilities |
-| `.github/workflows/sdd-check.yml` | CI running `sdd-check.sh --strict --diff` on PRs, then the project's commands |
-| `.agents/skills/sdd-change/` | Classification, bug and refactor paths (`SKILL.md`); Light/Full cycle (`cycle.md`); templates |
+| `.github/workflows/sdd-check.yml` | CI running `sdd-check.sh --strict --diff` on PRs, a gitleaks history scan, then the project's commands |
+| `.agents/skills/sdd-change/` | Classification, bug/refactor paths, requirement and test rules (`SKILL.md`); Full cycle (`cycle.md`); templates (Light steps live in `assets/change.md`) |
 
 ## How the structure works
 
 - **State and history are separate.** `specs/<capability>/spec.md` says what is true now. `changes/<slug>/` holds either a single `change.md` (Light behavior changes) or a proposal, design, tasks, and delta specs (Full behavior changes). Archiving merges the deltas into the spec and moves the folder to `changes/archive/`.
-- **Proportional ceremony.** Typos, covered bugs, local refactors, and disposable spikes skip spec deltas; small reversible behavior changes use a single `change.md` and can escalate in-place if scope grows.
+- **Proportional ceremony.** Typos, covered bugs, local refactors, and disposable spikes skip spec deltas; small reversible behavior changes use a single `change.md` and can escalate in-place if scope grows; a pre-authorized one-requirement change can skip the folder with an `sdd:light` commit.
 - **Rework does not multiply specs.** Debugging and refactoring amend the open change, or go through the bug-fix and refactor paths, which create no spec.
 - **Rejected approaches are remembered.** A reversed approach gets a decision record and a "Do not" line that agents must read before planning.
-- **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed; a bug fix reads `SKILL.md` alone, and only Light/Full changes read `cycle.md`.
+- **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed; a bug fix reads `SKILL.md` alone, a Light change adds only `assets/change.md`, and only Full changes read `cycle.md`.
 - **Checks are executable, not advisory.** Every rule marked `enforced` fails `sdd-check.sh`; pull-request guards run through the same script (`--diff`), so they can be run locally before pushing.
 
 ## After bootstrap
 
-`C-03` (criterion status and spec-to-test links) and `C-06` (test-weakening guard) are enforced out of the box by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, secret scanning, and branch protection. Until then the remaining constitution rules are marked `discipline-only`.
+`C-01` (secret scan), `C-03` (criterion status and spec-to-test links), `C-05` (decision record keeping) and `C-06` (test-weakening guard) are enforced out of the box by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, and branch protection. Until then the remaining constitution rules are marked `discipline-only`.
 
 ## Layout of this repository
 

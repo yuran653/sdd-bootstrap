@@ -1,8 +1,9 @@
 #!/bin/sh
 # Copies assets/project/ into a target directory, preserving paths.
-# Existing files are never overwritten; they are reported as skipped.
-# If AGENTS.md already exists, writes AGENTS.sdd-snippet.md (or notes it in --dry-run)
-# to simplify brownfield merging.
+# Existing files are never overwritten; they are reported as skipped. Two existing files get
+# an idempotent append instead, so agents actually load the SDD workflow:
+#   AGENTS.md  - the template's <!-- sdd:begin --> ... <!-- sdd:end --> block, if absent.
+#   CLAUDE.md  - an "@AGENTS.md" import line, if it does not mention AGENTS.md.
 # Copied scripts/*.sh files are marked executable.
 # Usage: sh bootstrap.sh [--dry-run] [target-dir]   (default: current directory)
 
@@ -29,7 +30,18 @@ fi
 
 created=0
 skipped=0
-agents_existed=0
+appended=0
+
+# append <rel> <text> <reason>: appends text to an existing target file.
+append() {
+    if [ "$dry_run" -eq 1 ]; then
+        echo "would append  $1 ($3)"
+    else
+        printf '\n%s\n' "$2" >> "$target/$1"
+        echo "appended $1 ($3)"
+    fi
+    appended=$((appended + 1))
+}
 
 # The file list goes through a temp file so the loop runs in this shell
 # and the counters survive it.
@@ -41,15 +53,17 @@ while IFS= read -r rel; do
     rel=${rel#./}
     dest="$target/$rel"
     if [ -e "$dest" ]; then
-        if [ "$rel" = "AGENTS.md" ]; then
-            agents_existed=1
-        fi
-        if [ "$dry_run" -eq 1 ]; then
+        if [ "$rel" = "AGENTS.md" ] && ! grep -q 'sdd:begin' "$dest"; then
+            append "$rel" "$(sed -n '/<!-- sdd:begin/,/<!-- sdd:end -->/p' "$src/AGENTS.md")" "SDD block"
+        elif [ "$rel" = "CLAUDE.md" ] && ! grep -q 'AGENTS\.md' "$dest"; then
+            append "$rel" "@AGENTS.md" "import AGENTS.md"
+        elif [ "$dry_run" -eq 1 ]; then
             echo "would skip    $rel"
+            skipped=$((skipped + 1))
         else
             echo "skipped  $rel"
+            skipped=$((skipped + 1))
         fi
-        skipped=$((skipped + 1))
     else
         if [ "$dry_run" -eq 1 ]; then
             echo "would create  $rel"
@@ -65,18 +79,8 @@ while IFS= read -r rel; do
     fi
 done < "$list"
 
-if [ "$agents_existed" -eq 1 ]; then
-    snippet="$target/AGENTS.sdd-snippet.md"
-    if [ "$dry_run" -eq 1 ]; then
-        echo "would create  AGENTS.sdd-snippet.md (merge into existing AGENTS.md, then delete)"
-    else
-        cp "$src/AGENTS.md" "$snippet"
-        echo "created  AGENTS.sdd-snippet.md (merge SDD sections into existing AGENTS.md, then delete)"
-    fi
-fi
-
 if [ "$dry_run" -eq 1 ]; then
-    echo "dry-run: $created would be created, $skipped would be skipped"
+    echo "dry-run: $created would be created, $appended would be appended, $skipped would be skipped"
 else
-    echo "done: $created created, $skipped skipped"
+    echo "done: $created created, $appended appended, $skipped skipped"
 fi

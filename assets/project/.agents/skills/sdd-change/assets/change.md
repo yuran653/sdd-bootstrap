@@ -1,7 +1,13 @@
 # Change: <short title>
 
-> Light behavior change: single capability, reversible, no public contract or schema change.
-> If scope grows across modules or contracts, escalate in-place by adding `design.md` and `tasks.md` to this folder.
+> **Light change steps.** Delete this block when the proposal is written.
+> 1. Read the capability's spec and `docs/decisions/INDEX.md`. Fill the sections below; follow "Writing requirements" in the skill.
+> 2. Stop for explicit approval, unless the user's first prompt pre-authorized this change and no `[TODO-CLARIFY]` remains. A PR containing only this folder is a valid way to ask.
+> 3. Implement and test per "Test rules". Keep the checklist and Handoff current.
+> 4. Scope grows (another module, a public contract, a rejected alternative)? Add `design.md` and `tasks.md` here, read `cycle.md`, and stop for approval again.
+> 5. Archive in the same branch: merge the delta into `specs/<capability>/spec.md` with each criterion's real status, update its Code paths in `specs/INDEX.md`, move this folder to `changes/archive/YYYY-MM-DD-<slug>/`.
+>
+> Pre-authorized and only one requirement? You may skip this folder: change spec, code and tests in one commit whose message starts `sdd:light <slug>: <why>`.
 
 ## Why
 
@@ -32,11 +38,11 @@ None.
 
 None.
 
-## Verification plan
+## Checklist
 
-- [ ] Implement change and add/update tests citing each criterion ID (`R-<capability>-NN.x`).
-- [ ] Run all commands in `AGENTS.md` (including `sh scripts/sdd-check.sh`).
-- [ ] Merge delta into `specs/<capability>/spec.md`, archive this folder, and re-run `sh scripts/sdd-check.sh`.
+- [ ] Tests cite each criterion ID and fail when it is violated.
+- [ ] All commands in `AGENTS.md` pass.
+- [ ] Delta merged, folder archived, `sh scripts/sdd-check.sh` passes.
 
 ## Handoff
 

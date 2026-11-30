@@ -13,10 +13,10 @@ Rules {{PROJECT_NAME}} does not trade off. Each rule names what enforces it.
 |---|---|---|---|
 | C-01 | No secrets (keys, tokens, passwords, certificates, `.env` contents) in the repository or its history. | [TODO-CLARIFY: secret scanner, e.g. gitleaks or trufflehog] | discipline-only |
 | C-02 | `main` changes only through a pull request whose checks pass. | [TODO-CLARIFY: branch protection] | discipline-only |
-| C-03 | A change to observable behavior has a spec delta, and every new acceptance criterion has a test or is marked `untested` with an approved reason. | `scripts/sdd-check.sh` (CI) + review of the change folder | enforced |
+| C-03 | A change to observable behavior has a spec delta, and every new acceptance criterion has a test or is marked `untested` with an approved reason. | `scripts/sdd-check.sh` (CI): criterion status and test links + review of the change folder | enforced |
 | C-04 | Dependencies between modules follow `docs/architecture.md`. | [TODO-CLARIFY: dependency-boundary check, e.g. import-linter, dependency-cruiser, or ArchUnit] | discipline-only |
 | C-05 | When an implemented approach is replaced, the reason is recorded as a decision with a "Do not" line in `docs/decisions/INDEX.md`. | Review of the change folder | discipline-only |
-| C-06 | Tests are not weakened or deleted to make them pass. A test changes only when the spec it verifies changed. | `.github/workflows/sdd-check.yml` PR guard (blocking) + review | enforced |
+| C-06 | Tests are not weakened or deleted to make them pass. A test changes only when the spec it verifies changed. | `scripts/sdd-check.sh --diff` in `.github/workflows/sdd-check.yml` (blocking on PRs) + review | enforced |
 
 Add project-specific rules below C-06. IDs are never reused.
 

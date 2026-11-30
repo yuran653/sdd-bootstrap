@@ -2,7 +2,7 @@
 name: sdd-bootstrap
 description: Bootstraps a spec-driven repository structure for coding agents in a new or existing project - AGENTS.md entry file, constitution, architecture doc, capability specs, change folders, decision log, SDD integrity check, and the change-cycle skill. Use when asked to bootstrap, initialise or set up SDD or an agent-ready structure in a repository. Stack-agnostic - creates documents, folders, and SDD checks only, no source code or toolchain.
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
 ---
 
 # sdd-bootstrap
@@ -47,7 +47,7 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
    - A command that does not exist for this project (for example, no type-check step): delete its line in both `AGENTS.md` and `.github/workflows/sdd-check.yml`. Do not fake one. If no commands exist at all, delete the `Build, lint, type-check, and test` step from `.github/workflows/sdd-check.yml`.
    - No modules given: leave the `[TODO-CLARIFY]` row in `docs/architecture.md`.
 4. **Record the stack decision** if a stack was given: create `docs/decisions/ADR-0001-stack.md` from `.agents/skills/sdd-change/assets/adr.md` and add its row to `docs/decisions/INDEX.md`. Write rejected alternatives only if the user named them; otherwise put `[TODO-CLARIFY: alternatives considered]`.
-5. **Verify.** Run `sh <this-skill-dir>/scripts/check.sh <target>`. It must report zero unfilled `{{...}}` placeholders and pass `scripts/sdd-check.sh`. It also lists every `[TODO-CLARIFY]`.
+5. **Verify.** Run `sh <this-skill-dir>/scripts/check.sh <target>`. It must report zero unfilled `{{...}}` placeholders, find every `AGENTS.md` command in the CI workflow, and pass `scripts/sdd-check.sh`. It also lists every `[TODO-CLARIFY]`.
 6. **Report:** files created, files skipped, every open `[TODO-CLARIFY]`, and the remaining step below.
 
 ## Existing repository (brownfield)
@@ -57,6 +57,8 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
 1. Run `sh <this-skill-dir>/scripts/bootstrap.sh --dry-run <target>` and review the output.
 2. Run `sh <this-skill-dir>/scripts/bootstrap.sh <target>` to add only the missing files (`specs/`, `changes/`, `scripts/sdd-check.sh`, `.agents/skills/sdd-change/`, etc.).
 3. If `AGENTS.md` already existed, `bootstrap.sh` creates `AGENTS.sdd-snippet.md`. Merge its SDD commands (`sh scripts/sdd-check.sh`), map entries, and `.agents/skills/sdd-change/SKILL.md` pointer into `AGENTS.md`, then delete `AGENTS.sdd-snippet.md`.
+4. **Map, do not bulk-specify.** Add one row to `specs/INDEX.md` per capability the user can name, with its Code paths and Spec `not yet written`. Do not write specs for existing behavior up front: each one is written through the spec-gap path the first time that capability changes. Ask the user for the capability list if the code does not make it obvious.
+5. If an existing CI workflow already runs the project's commands, the new `.github/workflows/sdd-check.yml` may drop its `Build, lint, type-check, and test` step; keep the SDD step.
 
 ## Boundaries
 
@@ -66,4 +68,4 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
 
 ## What remains after bootstrap
 
-`C-03` (spec-to-test traceability) and `C-06` (blocking PR test-weakening guard) are enforced immediately by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. The remaining rules in `docs/constitution.md` start as `discipline-only`. The next step, outside this skill, is stack-specific: formatter, linter, type-checker, test runner, a dependency-boundary check (e.g. `import-linter`, `dependency-cruiser`, `ArchUnit`), secret scanning (e.g. `gitleaks`, `trufflehog`), and branch protection. As each lands, update the rule's "Enforced by" and "Status" in the constitution.
+`C-03` (criterion status and spec-to-test links) and `C-06` (test-weakening guard, `sdd-check.sh --diff` on pull requests) are enforced immediately by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. The remaining rules in `docs/constitution.md` start as `discipline-only`. The next step, outside this skill, is stack-specific: formatter, linter, type-checker, test runner, a dependency-boundary check (e.g. `import-linter`, `dependency-cruiser`, `ArchUnit`), secret scanning (e.g. `gitleaks`, `trufflehog`), and branch protection. As each lands, update the rule's "Enforced by" and "Status" in the constitution.

@@ -41,6 +41,25 @@ fi
 
 echo "Unfilled placeholders: none"
 
+# Every command in AGENTS.md must also run in CI, so the two lists cannot drift apart.
+wf=.github/workflows/sdd-check.yml
+if [ -f AGENTS.md ] && [ -f "$wf" ]; then
+    cmds=$(sed -nE 's/^- (Build|Lint|Type-check|Test): `(.*)`$/\2/p' AGENTS.md)
+    missing=""
+    while IFS= read -r cmd; do
+        [ -n "$cmd" ] || continue
+        grep -qF -- "$cmd" "$wf" || missing="$missing
+  $cmd"
+    done <<EOF
+$cmds
+EOF
+    if [ -n "$missing" ]; then
+        echo "Commands in AGENTS.md missing from $wf:$missing"
+        exit 1
+    fi
+    echo "AGENTS.md commands present in CI: yes"
+fi
+
 if [ -f scripts/sdd-check.sh ]; then
     sh scripts/sdd-check.sh
 else

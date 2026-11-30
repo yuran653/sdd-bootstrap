@@ -10,7 +10,7 @@ Stack: {{STACK}}
 - Lint: `{{CMD_LINT}}`
 - Type-check: `{{CMD_TYPECHECK}}`
 - Test: `{{CMD_TEST}}`
-- SDD check: `sh scripts/sdd-check.sh`
+- SDD check: `sh scripts/sdd-check.sh` (before a PR: `sh scripts/sdd-check.sh --strict --diff origin/main`)
 
 Run all of them before reporting code changes as done. Typos, comments, and docs-only edits only require `sh scripts/sdd-check.sh` (plus lint if applicable). Use these exact commands; do not substitute others.
 
@@ -23,11 +23,11 @@ Run all of them before reporting code changes as done. Typos, comments, and docs
 | `docs/decisions/` | Decision records. `INDEX.md` has the "Do not" list. |
 | `docs/architecture.md` | Modules and allowed dependencies. |
 | `docs/constitution.md` | Rules that are never traded off. |
-| `scripts/sdd-check.sh` | Automated SDD integrity check (criterion-to-test links, indexes, statuses). |
+| `scripts/sdd-check.sh` | SDD integrity check. `--affected <path>...` names the capabilities that own those files. |
 
 ## Before planning any change, read
 
-1. `specs/INDEX.md`, then only the spec of each capability you will touch.
+1. `specs/INDEX.md` (or run `sh scripts/sdd-check.sh --affected <files you will touch>`), then only the spec of each capability you will touch.
 2. `docs/decisions/INDEX.md`. Its "Do not" lines are binding. Do not read individual `ADR-*.md` files unless a row or "Do not" line in `INDEX.md` directly applies to your change.
 3. `docs/architecture.md`, if the change adds a module or a dependency between modules.
 

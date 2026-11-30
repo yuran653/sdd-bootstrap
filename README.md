@@ -34,9 +34,9 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 | `docs/decisions/` | Decision records and an index with a binding "Do not" list |
 | `specs/` | One spec per capability, describing current behavior |
 | `changes/` | One folder per change in progress; finished ones move to `changes/archive/` |
-| `scripts/sdd-check.sh` | Automated SDD integrity check (criterion-to-test links, indexes, statuses) |
-| `.github/workflows/sdd-check.yml` | CI workflow running `scripts/sdd-check.sh` and a PR test-weakening guard |
-| `.agents/skills/sdd-change/` | The change cycle and its templates, read only when behavior changes |
+| `scripts/sdd-check.sh` | SDD integrity check: criterion statuses and test links, indexes, budgets; `--diff` for PR guards; `--affected` maps files to capabilities |
+| `.github/workflows/sdd-check.yml` | CI running `sdd-check.sh --strict --diff` on PRs, then the project's commands |
+| `.agents/skills/sdd-change/` | Classification, bug and refactor paths (`SKILL.md`); Light/Full cycle (`cycle.md`); templates |
 
 ## How the structure works
 
@@ -44,17 +44,19 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 - **Proportional ceremony.** Typos, covered bugs, local refactors, and disposable spikes skip spec deltas; small reversible behavior changes use a single `change.md` and can escalate in-place if scope grows.
 - **Rework does not multiply specs.** Debugging and refactoring amend the open change, or go through the bug-fix and refactor paths, which create no spec.
 - **Rejected approaches are remembered.** A reversed approach gets a decision record and a "Do not" line that agents must read before planning.
-- **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed.
+- **The always-loaded file stays thin.** Process detail lives in the `sdd-change` skill and is loaded only when needed; a bug fix reads `SKILL.md` alone, and only Light/Full changes read `cycle.md`.
+- **Checks are executable, not advisory.** Every rule marked `enforced` fails `sdd-check.sh`; pull-request guards run through the same script (`--diff`), so they can be run locally before pushing.
 
 ## After bootstrap
 
-`C-03` (spec-to-test traceability) is enforced out of the box by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, secret scanning, and branch protection. Until then the remaining constitution rules are marked `discipline-only`.
+`C-03` (criterion status and spec-to-test links) and `C-06` (test-weakening guard) are enforced out of the box by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, secret scanning, and branch protection. Until then the remaining constitution rules are marked `discipline-only`.
 
 ## Layout of this repository
 
 ```
 SKILL.md              the bootstrap procedure
 scripts/bootstrap.sh  copies assets/project/ into a target (--dry-run supported, never overwrites)
-scripts/check.sh      verifies zero unfilled placeholders, lists TODO-CLARIFY items, and runs sdd-check.sh
+scripts/check.sh      verifies zero unfilled placeholders and AGENTS.md/CI command parity, lists TODO-CLARIFY items, runs sdd-check.sh
+scripts/test.sh       self-test: bootstraps fixtures and asserts sdd-check.sh / check.sh outcomes
 assets/project/       the tree copied into the new project
 ```

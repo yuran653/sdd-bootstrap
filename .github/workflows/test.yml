@@ -1,0 +1,16 @@
+name: Self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-test (dash)
+        run: sh scripts/test.sh
+      - name: Self-test (bash)
+        run: bash scripts/test.sh

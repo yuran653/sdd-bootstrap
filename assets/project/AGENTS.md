@@ -10,6 +10,7 @@ Stack: {{STACK}}
 - Lint: `{{CMD_LINT}}`
 - Type-check: `{{CMD_TYPECHECK}}`
 - Test: `{{CMD_TEST}}`
+- SDD check: `sh scripts/sdd-check.sh`
 
 Run all of them before reporting work as done. Use these exact commands; do not substitute others.
 
@@ -22,6 +23,7 @@ Run all of them before reporting work as done. Use these exact commands; do not 
 | `docs/decisions/` | Decision records. `INDEX.md` has the "Do not" list. |
 | `docs/architecture.md` | Modules and allowed dependencies. |
 | `docs/constitution.md` | Rules that are never traded off. |
+| `scripts/sdd-check.sh` | Automated SDD integrity check (criterion-to-test links, indexes, statuses). |
 
 ## Before planning any change, read
 

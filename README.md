@@ -32,6 +32,8 @@ Agents with skill discovery can be asked simply to "bootstrap this repository wi
 | `docs/decisions/` | Decision records and an index with a binding "Do not" list |
 | `specs/` | One spec per capability, describing current behavior |
 | `changes/` | One folder per change in progress; finished ones move to `changes/archive/` |
+| `scripts/sdd-check.sh` | Automated SDD integrity check (criterion-to-test links, indexes, statuses) |
+| `.github/workflows/sdd-check.yml` | CI workflow running `scripts/sdd-check.sh` and a PR test-weakening guard |
 | `.agents/skills/sdd-change/` | The change cycle and its templates, read only when behavior changes |
 
 ## How the structure works
@@ -43,7 +45,7 @@ Agents with skill discovery can be asked simply to "bootstrap this repository wi
 
 ## After bootstrap
 
-Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, CI and branch protection. Until then the constitution's rules are marked `discipline-only`.
+`C-03` (spec-to-test traceability) is enforced out of the box by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, a dependency-boundary check, secret scanning, and branch protection. Until then the remaining constitution rules are marked `discipline-only`.
 
 ## Layout of this repository
 

@@ -1,0 +1,41 @@
+name: SDD Check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  sdd-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run SDD integrity check
+        run: sh scripts/sdd-check.sh
+
+      - name: Guard against weakened tests without spec changes (C-06)
+        if: github.event_name == 'pull_request'
+        run: |
+          base="${GITHUB_BASE_REF:-main}"
+          spec_changed=$(git diff --name-only "origin/$base...HEAD" -- specs/ || true)
+          if [ -z "$spec_changed" ]; then
+            removed_refs=$(git diff "origin/$base...HEAD" -- ':!specs/' ':!docs/' ':!changes/' | grep -E '^-.*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+' || true)
+            added_skips=$(git diff "origin/$base...HEAD" -- ':!specs/' ':!docs/' ':!changes/' | grep -E '^\+.*\b(pytest\.mark\.skip|pytest\.mark\.xfail|it\.skip|test\.skip|describe\.skip|\.only\()' || true)
+            if [ -n "$removed_refs" ] || [ -n "$added_skips" ]; then
+              echo "::warning::Possible test weakening (C-06) without a spec change. Reviewer must confirm."
+              [ -n "$removed_refs" ] && echo "Removed criterion refs:" && echo "$removed_refs"
+              [ -n "$added_skips" ] && echo "Added test skips:" && echo "$added_skips"
+            fi
+          fi
+
+      # Uncomment and wire your stack-specific commands from AGENTS.md:
+      # - name: Build / Lint / Type-check / Test
+      #   run: |
+      #     <CMD_BUILD>
+      #     <CMD_LINT>
+      #     <CMD_TYPECHECK>
+      #     <CMD_TEST>

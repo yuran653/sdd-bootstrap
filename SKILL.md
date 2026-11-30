@@ -1,8 +1,8 @@
 ---
 name: sdd-bootstrap
-description: Bootstraps a spec-driven repository structure for coding agents in a new or empty project - AGENTS.md entry file, constitution, architecture doc, capability specs, change folders, decision log and the change-cycle skill. Use when asked to bootstrap, initialise or set up SDD or an agent-ready structure in a repository. Stack-agnostic - creates documents and folders only, no source code or toolchain.
+description: Bootstraps a spec-driven repository structure for coding agents in a new or empty project - AGENTS.md entry file, constitution, architecture doc, capability specs, change folders, decision log, SDD integrity check, and the change-cycle skill. Use when asked to bootstrap, initialise or set up SDD or an agent-ready structure in a repository. Stack-agnostic - creates documents, folders, and SDD checks only, no source code or toolchain.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # sdd-bootstrap
@@ -10,14 +10,16 @@ metadata:
 Creates the structure below in a target repository, then fills in the project-specific values. Templates are copied, not rewritten: do not rephrase them.
 
 ```
-AGENTS.md                      entry file, always loaded - keep it thin
-CLAUDE.md                      one-line redirect to AGENTS.md
-docs/architecture.md           modules and allowed dependencies
-docs/constitution.md           non-negotiable rules and what enforces each
-docs/decisions/INDEX.md        decision log and the binding "Do not" list
-specs/INDEX.md                 registry of capability specs (current behavior)
-changes/archive/               finished changes
-.agents/skills/sdd-change/     the change cycle and its templates, loaded on demand
+AGENTS.md                         entry file, always loaded - keep it thin
+CLAUDE.md                         one-line redirect to AGENTS.md
+docs/architecture.md              modules and allowed dependencies
+docs/constitution.md              non-negotiable rules and what enforces each
+docs/decisions/INDEX.md           decision log and the binding "Do not" list
+specs/INDEX.md                    registry of capability specs (current behavior)
+changes/archive/                  finished changes
+scripts/sdd-check.sh              automated SDD integrity check
+.github/workflows/sdd-check.yml   CI workflow for SDD checks and C-06 guard
+.agents/skills/sdd-change/        the change cycle and its templates, loaded on demand
 ```
 
 ## Inputs
@@ -50,10 +52,10 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
 
 ## Boundaries
 
-- Do not create source code, linter, test or CI configuration. Those depend on the stack and are a separate step.
+- Do not create source code, linter, test or stack-specific CI configuration. Those depend on the stack and are a separate step.
 - Do not add content to `AGENTS.md` beyond the template and the inputs. It is loaded on every task.
 - Do not commit or push unless the user asked.
 
 ## What remains after bootstrap
 
-The structure exists but nothing enforces it. Every rule in `docs/constitution.md` starts as `discipline-only`. The next step, outside this skill, is stack-specific: formatter, linter, type-checker, test runner, a dependency-boundary check, CI running the commands from `AGENTS.md`, and branch protection. As each lands, update the rule's "Enforced by" and "Status" in the constitution.
+`C-03` (spec-to-test traceability) is enforced immediately by `scripts/sdd-check.sh` and `.github/workflows/sdd-check.yml`. The remaining rules in `docs/constitution.md` start as `discipline-only`. The next step, outside this skill, is stack-specific: formatter, linter, type-checker, test runner, a dependency-boundary check, secret scanning, wiring the `AGENTS.md` commands into CI, and branch protection. As each lands, update the rule's "Enforced by" and "Status" in the constitution.

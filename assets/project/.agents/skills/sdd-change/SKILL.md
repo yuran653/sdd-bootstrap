@@ -2,7 +2,7 @@
 name: sdd-change
 description: The change cycle for this repository - how to classify, propose, get approval for, implement, verify and archive a change, and how to record a reversed approach. Use when a task adds, changes or removes observable behavior, fixes a bug, or refactors across modules.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Change cycle
@@ -64,8 +64,9 @@ Problems outside the change's scope are reported, not fixed.
 
 ## 6. Verify
 
-- Run the commands in `AGENTS.md`. A check you invented does not count.
+- Run every command in `AGENTS.md`, including `sh scripts/sdd-check.sh`. A check you invented does not count.
 - Each new or modified criterion has a test that fails when the criterion is violated. Name the test after the behavior and cite the criterion ID in its docstring or comment, so searching for the ID finds the test.
+- Marking a new or modified criterion `untested` is an explicit, reviewed exception—never a silent way through verification. State the reason and get reviewer approval.
 - Tests are deterministic: control network, time and randomness.
 - Never weaken or delete a test to make it pass. If a test looks wrong, establish whether the spec or the test is wrong, and say so.
 
@@ -79,10 +80,11 @@ Do this in the same branch as the code, after verification.
    - **REMOVED:** delete the block.
    - Leave everything the delta does not mention untouched.
 2. Set the status and test reference of each affected criterion from what step 6 actually showed:
-   - `verified`: the named test fails when the criterion is violated.
-   - `untested`: no such test yet. Give the reason.
+   - `verified`: the named test fails when the criterion is violated and references the criterion ID.
+   - `untested`: approved exception only; give the reason.
    - `drift`: the code is known to disagree with the criterion and the fix is pending. Give the reason.
 3. Move the folder to `changes/archive/YYYY-MM-DD-<slug>/`.
+4. Re-run `sh scripts/sdd-check.sh` to confirm specs, indexes, and criterion-to-test links pass.
 
 After archiving, the spec is the only description of current behavior. The archive answers when and why it changed; do not read it to learn what the system does.
 

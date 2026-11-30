@@ -1,6 +1,6 @@
 #!/bin/sh
 # Verifies a bootstrapped repository.
-# Fails (exit 1) if any {{PLACEHOLDER}} is still unfilled.
+# Fails (exit 1) if any {{PLACEHOLDER}} is still unfilled or if scripts/sdd-check.sh fails.
 # Lists every [TODO-CLARIFY] so it can be reported; these do not fail the check.
 # The literal "[TODO-CLARIFY: <question>]" is the convention's own description
 # in AGENTS.md, not an open item, so it is filtered out.
@@ -40,3 +40,10 @@ if [ -n "$unfilled" ]; then
 fi
 
 echo "Unfilled placeholders: none"
+
+if [ -f scripts/sdd-check.sh ]; then
+    sh scripts/sdd-check.sh
+else
+    echo "error: scripts/sdd-check.sh is missing" >&2
+    exit 1
+fi

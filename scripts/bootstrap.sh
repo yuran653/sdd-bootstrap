@@ -1,9 +1,16 @@
 #!/bin/sh
 # Copies assets/project/ into a target directory, preserving paths.
 # Existing files are never overwritten; they are reported as skipped.
-# Usage: sh bootstrap.sh [target-dir]   (default: current directory)
+# Copied scripts/*.sh files are marked executable.
+# Usage: sh bootstrap.sh [--dry-run] [target-dir]   (default: current directory)
 
 set -eu
+
+dry_run=0
+if [ "${1:-}" = "--dry-run" ]; then
+    dry_run=1
+    shift
+fi
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 src="$script_dir/../assets/project"
@@ -31,14 +38,29 @@ while IFS= read -r rel; do
     rel=${rel#./}
     dest="$target/$rel"
     if [ -e "$dest" ]; then
-        echo "skipped  $rel"
+        if [ "$dry_run" -eq 1 ]; then
+            echo "would skip    $rel"
+        else
+            echo "skipped  $rel"
+        fi
         skipped=$((skipped + 1))
     else
-        mkdir -p "$(dirname -- "$dest")"
-        cp "$src/$rel" "$dest"
-        echo "created  $rel"
+        if [ "$dry_run" -eq 1 ]; then
+            echo "would create  $rel"
+        else
+            mkdir -p "$(dirname -- "$dest")"
+            cp "$src/$rel" "$dest"
+            case "$rel" in
+                scripts/*.sh) chmod +x "$dest" ;;
+            esac
+            echo "created  $rel"
+        fi
         created=$((created + 1))
     fi
 done < "$list"
 
-echo "done: $created created, $skipped skipped"
+if [ "$dry_run" -eq 1 ]; then
+    echo "dry-run: $created would be created, $skipped would be skipped"
+else
+    echo "done: $created created, $skipped skipped"
+fi

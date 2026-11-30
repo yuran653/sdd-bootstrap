@@ -1,8 +1,8 @@
 ---
 name: sdd-bootstrap
-description: Bootstraps a spec-driven repository structure for coding agents in a new or empty project - AGENTS.md entry file, constitution, architecture doc, capability specs, change folders, decision log, SDD integrity check, and the change-cycle skill. Use when asked to bootstrap, initialise or set up SDD or an agent-ready structure in a repository. Stack-agnostic - creates documents, folders, and SDD checks only, no source code or toolchain.
+description: Bootstraps a spec-driven repository structure for coding agents in a new or existing project - AGENTS.md entry file, constitution, architecture doc, capability specs, change folders, decision log, SDD integrity check, and the change-cycle skill. Use when asked to bootstrap, initialise or set up SDD or an agent-ready structure in a repository. Stack-agnostic - creates documents, folders, and SDD checks only, no source code or toolchain.
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # sdd-bootstrap
@@ -41,14 +41,22 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
 
 ## Steps
 
-1. **Check the target.** The target is the repository root. If `AGENTS.md`, `specs/` or `changes/` already exist there, stop and ask: this skill is for new projects and never overwrites.
-2. **Copy the templates.** Run `sh <this-skill-dir>/scripts/bootstrap.sh <target>`. It copies `assets/project/` into the target, preserving paths and skipping any file that already exists. Without a shell, copy the tree by hand under the same rules.
+1. **Check the target.** The target is the repository root. If `AGENTS.md`, `specs/` or `changes/` already exist there, run `sh <this-skill-dir>/scripts/bootstrap.sh --dry-run <target>` first, report what would be created vs. skipped, and ask before proceeding (see "Existing repository (brownfield)" below).
+2. **Copy the templates.** Run `sh <this-skill-dir>/scripts/bootstrap.sh <target>`. It copies `assets/project/` into the target, preserving paths, marking `scripts/*.sh` executable, and skipping any file that already exists. Without a shell, copy the tree by hand under the same rules.
 3. **Fill the placeholders** in `AGENTS.md`, `docs/architecture.md` and `docs/constitution.md`.
    - A command that does not exist for this project (for example, no type-check step): delete its line. Do not fake one.
    - No modules given: leave the `[TODO-CLARIFY]` row in `docs/architecture.md`.
 4. **Record the stack decision** if a stack was given: create `docs/decisions/ADR-0001-stack.md` from `.agents/skills/sdd-change/assets/adr.md` and add its row to `docs/decisions/INDEX.md`. Write rejected alternatives only if the user named them; otherwise put `[TODO-CLARIFY: alternatives considered]`.
-5. **Verify.** Run `sh <this-skill-dir>/scripts/check.sh <target>`. It must report zero unfilled `{{...}}` placeholders. It also lists every `[TODO-CLARIFY]`.
+5. **Verify.** Run `sh <this-skill-dir>/scripts/check.sh <target>`. It must report zero unfilled `{{...}}` placeholders and pass `scripts/sdd-check.sh`. It also lists every `[TODO-CLARIFY]`.
 6. **Report:** files created, files skipped, every open `[TODO-CLARIFY]`, and the remaining step below.
+
+## Existing repository (brownfield)
+
+`bootstrap.sh` never overwrites existing files, so it can safely add SDD scaffolding to an existing repository:
+
+1. Run `sh <this-skill-dir>/scripts/bootstrap.sh --dry-run <target>` and review the output.
+2. Run `sh <this-skill-dir>/scripts/bootstrap.sh <target>` to add only the missing files (`specs/`, `changes/`, `scripts/sdd-check.sh`, `.agents/skills/sdd-change/`, etc.).
+3. If `AGENTS.md` already existed, merge only the missing SDD commands (`sh scripts/sdd-check.sh`), map entries, and `.agents/skills/sdd-change/SKILL.md` pointer into it.
 
 ## Boundaries
 

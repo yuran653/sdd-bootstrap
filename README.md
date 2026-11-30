@@ -1,11 +1,11 @@
 # sdd-bootstrap
 
-A reusable skill that sets up a spec-driven structure for coding agents in an empty repository, from one prompt. It is stack-agnostic: it creates documents and folders, not code or tooling.
+A reusable skill that sets up a spec-driven structure for coding agents in a new or existing repository, from one prompt. It is stack-agnostic: it creates documents, folders, and SDD checks, not code or tooling.
 
 ## Use
 
 1. Put this repository where your agent can read it, for example `~/.agents/skills/sdd-bootstrap`.
-2. In the new project's repository, give the agent one prompt:
+2. In the project's repository, give the agent one prompt:
 
 ```
 Read ~/.agents/skills/sdd-bootstrap/SKILL.md and bootstrap this repository.
@@ -20,6 +20,8 @@ Modules: <name - responsibility - may depend on>, ...
 ```
 
 Agents with skill discovery can be asked simply to "bootstrap this repository with sdd-bootstrap" plus the same inputs. Anything you leave out is written as `[TODO-CLARIFY: ...]`, never guessed.
+
+For **existing (brownfield) repositories**, preview first with `sh scripts/bootstrap.sh --dry-run <target>`—existing files are never overwritten, and only missing SDD scaffolding is added.
 
 ## What it creates
 
@@ -52,7 +54,7 @@ Agents with skill discovery can be asked simply to "bootstrap this repository wi
 
 ```
 SKILL.md              the bootstrap procedure
-scripts/bootstrap.sh  copies assets/project/ into a target, never overwriting
-scripts/check.sh      reports unfilled placeholders and open TODO-CLARIFY items
+scripts/bootstrap.sh  copies assets/project/ into a target (--dry-run supported, never overwrites)
+scripts/check.sh      verifies zero unfilled placeholders, lists TODO-CLARIFY items, and runs sdd-check.sh
 assets/project/       the tree copied into the new project
 ```

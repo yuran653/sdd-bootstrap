@@ -15,7 +15,7 @@ target=${1:-.}
 cd "$target"
 
 paths=""
-for p in AGENTS.md CLAUDE.md docs specs .github/workflows/sdd-check.yml .gitlab-ci.yml; do
+for p in AGENTS.md CLAUDE.md GEMINI.md docs specs .github/workflows/sdd-check.yml .gitlab-ci.yml; do
     [ -e "$p" ] && paths="$paths $p"
 done
 

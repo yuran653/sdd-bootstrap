@@ -23,6 +23,10 @@
 #      that docs/architecture.md does not let it depend on. Mark a deliberate line `sdd:allow-dep`.
 #  11. An open change's Handoff is not older than the latest commit or uncommitted edit to its
 #      capability's Code paths.
+#  12. C-07: .agents/skills/model-routing/SKILL.md exists, AGENTS.md names it, it has a
+#      "Models as of: YYYY-MM-DD" line (warn when older than SDD_ROUTING_MAX_DAYS, default 90),
+#      a pools table (Anthropic, Antigravity, OpenCode) and a model table (T0..T7) whose pool
+#      columns hold only that pool's IDs and no Orchestrator or Argon model.
 # --strict: budgets fail at 120 / 150 lines; missing paths fail.
 # --diff <base-ref>: pull-request checks against <base-ref> (see check_diff below).
 # --red-green: with --diff and SDD_TEST_CMD (e.g. 'pytest {path}::{name}'), each criterion this
@@ -43,6 +47,10 @@ red_green=0
 verified_rows=""
 tab=$(printf '\t')
 fail=0
+# awk function: dn("YYYY-MM-DD") is a day number, so dn(a) - dn(b) is an age in days.
+dn_awk='function dn(s,  y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+    if (m < 3) { y--; m += 12 }
+    return 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d }'
 
 say() { # level message
     if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$1" != "INFO" ]; then
@@ -193,10 +201,7 @@ $drift_items"
 $undated"
     # shellcheck disable=SC2086
     old_drift=$(grep -hoE '\*\*R-[^*]+\*\* \[drift: *[0-9]{4}-[0-9]{2}-[0-9]{2}' $spec_files 2>/dev/null \
-        | awk -v today="${SDD_TODAY:-$(date +%Y-%m-%d)}" -v max="${SDD_DRIFT_MAX_DAYS:-30}" '
-            function dn(s,  y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
-                if (m < 3) { y--; m += 12 }
-                return 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d }
+        | awk -v today="${SDD_TODAY:-$(date +%Y-%m-%d)}" -v max="${SDD_DRIFT_MAX_DAYS:-30}" "$dn_awk"'
             { id = $0; sub(/^\*\*/, "", id); sub(/\*\*.*/, "", id); dt = substr($0, length($0) - 9)
               age = dn(today) - dn(dt); if (age > max) printf "%s (%d days) ", id, age }')
     [ -z "$old_drift" ] || warn "Drift older than ${SDD_DRIFT_MAX_DAYS:-30} days; fix it or re-plan: $old_drift"
@@ -301,6 +306,58 @@ check_decisions() {
             fi
         done
     done
+}
+
+# C-07: the model-routing file keeps its structure, and each pool column names only its pool's models.
+check_routing() {
+    r=.agents/skills/model-routing/SKILL.md
+    if [ ! -f "$r" ]; then
+        err "C-07: $r is missing. Restore it from the sdd-bootstrap template and fill in the current models."
+        return 0
+    fi
+    grep -qF "$r" AGENTS.md 2>/dev/null \
+        || err "C-07: AGENTS.md does not name $r. Restore its 'Model routing' section from the sdd-bootstrap template."
+    as_of=$(sed -nE 's/^Models as of: ([0-9]{4}-[0-9]{2}-[0-9]{2})$/\1/p' "$r" | head -n 1)
+    if [ -z "$as_of" ]; then
+        err "C-07: $r has no 'Models as of: YYYY-MM-DD' line. Add one with the date the model tables were last checked."
+    else
+        max=${SDD_ROUTING_MAX_DAYS:-90}
+        age=$(echo "$as_of" | awk -v today="${SDD_TODAY:-$(date +%Y-%m-%d)}" "$dn_awk"'{ print dn(today) - dn($0) }')
+        [ "$age" -le "$max" ] || warn "C-07: $r models are $age days old (as of $as_of, limit $max). Check the current catalog, then update the tables and the date."
+    fi
+    problems=$(awk -F'|' '
+        function cell(i,  c) { c = $(i + 1); gsub(/^ +| +$/, "", c); return c }
+        BEGIN { h[2] = "Anthropic"; h[3] = "Antigravity"; h[4] = "OpenCode"
+                pre[2] = "claude-"; pre[3] = "gemini-"; pre[4] = "openrouter/|opencode/" }
+        /^\| Pool \|/ && !pool_seen { t = "pool"; pool_seen = 1; next }
+        $0 == "| Tier | Anthropic | Antigravity | OpenCode |" { t = "model"; model_seen = 1; next }
+        !/^\|/ { t = ""; next }
+        /^\|[-:| ]+$/ { next }
+        t == "pool" { pools[cell(1)] = 1 }
+        t == "model" {
+            tier = cell(1); tiers[tier] = 1
+            for (i = 2; i <= 4; i++) {
+                c = $(i + 1); n = 0
+                while (match(c, /`[^`]+`/)) {
+                    tok = substr(c, RSTART + 1, RLENGTH - 2); c = substr(c, RSTART + RLENGTH); n++
+                    if (tolower(tok) ~ /orchestrator|argon/)
+                        print "model table row " tier ", " h[i] " column: `" tok "` is an Orchestrator or Argon model, which is never routed. Replace it."
+                    else if (tok !~ ("^(" pre[i] ")"))
+                        print "model table row " tier ", " h[i] " column: `" tok "` is not an ID of the " h[i] " pool (" pre[i] "). A pool column names only its own models."
+                }
+                if (n == 0) print "model table row " tier ", " h[i] " column has no backticked model ID. Add one."
+            }
+        }
+        END {
+            split("Anthropic Antigravity OpenCode", p, " ")
+            for (i = 1; i <= 3; i++) if (!(p[i] in pools)) print "the pools table (header \"| Pool |\") has no " p[i] " row. Restore it."
+            if (!model_seen) { print "the model table (header \"| Tier | Anthropic | Antigravity | OpenCode |\") is missing. Restore it."; exit }
+            for (i = 0; i <= 7; i++) if (!(("T" i) in tiers)) print "the model table has no T" i " row. Restore it."
+        }' "$r")
+    [ -n "$problems" ] || return 0
+    while IFS= read -r line; do err "C-07: $r: $line"; done <<EOF
+$problems
+EOF
 }
 
 open_changes() {
@@ -526,6 +583,7 @@ check_specs
 check_paths
 check_deps
 check_decisions
+check_routing
 check_line_budget AGENTS.md 80 120
 check_line_budget specs/INDEX.md 100 150
 check_line_budget docs/decisions/INDEX.md 100 150

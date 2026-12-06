@@ -23,7 +23,7 @@ Modules: <name - responsibility - may depend on>, ...
 
 Agents with skill discovery can be asked simply to "bootstrap this repository with sdd-bootstrap" plus the same inputs. Anything you leave out is written as `[TODO-CLARIFY: ...]`, never guessed.
 
-For **existing (brownfield) repositories**, preview first with `sh scripts/bootstrap.sh --dry-run <target>`—existing files are never overwritten; only missing SDD scaffolding is added, plus a marked SDD block appended to an existing `AGENTS.md` and an `@AGENTS.md` import to an existing `CLAUDE.md`. Existing capabilities are mapped in `specs/INDEX.md`; their specs are written the first time they change.
+For **existing (brownfield) repositories**, preview first with `sh scripts/bootstrap.sh --dry-run <target>`—existing files are never overwritten; only missing SDD scaffolding is added, plus a marked SDD block appended to an existing `AGENTS.md` and an `@AGENTS.md` import to an existing `CLAUDE.md` or `GEMINI.md`. Existing capabilities are mapped in `specs/INDEX.md`; their specs are written the first time they change.
 
 ## What it creates
 
@@ -31,14 +31,16 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 |---|---|
 | `AGENTS.md` | Entry file every agent loads: commands, map, read order, the few universal rules |
 | `CLAUDE.md` | Redirect to `AGENTS.md` for Claude Code |
+| `GEMINI.md` | Redirect to `AGENTS.md` for Gemini and Antigravity |
 | `docs/architecture.md` | Modules and allowed dependency directions |
 | `docs/constitution.md` | Non-negotiable rules, each with what enforces it |
 | `docs/decisions/` | Decision records and an index with a binding "Do not" list |
 | `specs/` | One spec per capability, describing current behavior |
 | `changes/` | One folder per change in progress; finished ones move to `changes/archive/` |
-| `scripts/sdd-check.sh` | SDD integrity check: criterion statuses and test links, dated drift, indexes, budgets, module dependencies, decision records; `--diff` for PR guards; `--red-green` proves new tests fail without the change; `--affected` maps files to capabilities |
+| `scripts/sdd-check.sh` | SDD integrity check: criterion statuses and test links, dated drift, indexes, budgets, module dependencies, decision records, model routing; `--diff` for PR guards; `--red-green` proves new tests fail without the change; `--affected` maps files to capabilities |
 | `scripts/protect-branch.sh` | One-time GitHub branch protection (C-02), run by an admin |
 | `.github/workflows/sdd-check.yml` or `.gitlab-ci.yml` | CI: `sdd-check.sh --strict --diff` on PRs, a gitleaks history scan, the project's commands, then red-green |
+| `.agents/skills/model-routing/` | Mandatory sub-agent routing (C-07): model and effort per task tier, delegation locked to the session's pool, hard stop on model limits |
 | `.agents/skills/sdd-change/` | Router with bug/refactor paths and test rules (`SKILL.md`); requirement and decision rules (`authoring.md`); Full cycle (`cycle.md`); templates (Light steps live in `assets/change.md`) |
 
 ## How the structure works
@@ -52,7 +54,7 @@ For **existing (brownfield) repositories**, preview first with `sh scripts/boots
 
 ## After bootstrap
 
-`C-01` (secret scan), `C-03` (criterion status and spec-to-test links, red-green when a single-test command is given), `C-04` (module-path heuristic), `C-05` (decision record keeping) and `C-06` (test-weakening guard) are enforced out of the box. `C-02` needs an admin to run `sh scripts/protect-branch.sh` once (GitHub) or protect the branch in GitLab. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, and a dependency-boundary tool for relative imports.
+`C-01` (secret scan), `C-03` (criterion status and spec-to-test links, red-green when a single-test command is given), `C-04` (module-path heuristic), `C-05` (decision record keeping), `C-06` (test-weakening guard) and `C-07` (model-routing structure and pool isolation; keep its "Models as of" date current) are enforced out of the box. `C-02` needs an admin to run `sh scripts/protect-branch.sh` once (GitHub) or protect the branch in GitLab. Add the stack-specific enforcement yourself: formatter, linter, type-checker, tests, and a dependency-boundary tool for relative imports.
 
 ## Layout of this repository
 

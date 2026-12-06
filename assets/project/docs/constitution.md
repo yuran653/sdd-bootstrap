@@ -17,8 +17,9 @@ Rules {{PROJECT_NAME}} does not trade off. Each rule names what enforces it.
 | C-04 | Dependencies between modules follow `docs/architecture.md`. | `scripts/sdd-check.sh`: module files may not name a disallowed module's path; add a stack tool (import-linter, dependency-cruiser, ArchUnit) for relative imports | enforced (heuristic) |
 | C-05 | When an implemented approach is replaced, the reason is recorded as a decision with a "Do not" line in `docs/decisions/INDEX.md`. | `scripts/sdd-check.sh`: ADR "Do not" lines reach the index, superseded ADRs are marked + review | enforced (record keeping); review (whether a record was needed) |
 | C-06 | Tests are not weakened or deleted to make them pass. A test changes only when the spec it verifies changed. | `scripts/sdd-check.sh --diff` in CI (blocking on pull requests) + review | enforced |
+| C-07 | Sub-agents run only on models of the session's pool, picked by `.agents/skills/model-routing/SKILL.md`; a model limit stops the flow. | `scripts/sdd-check.sh`: routing file structure, pool columns hold only their own pool's IDs; delegation itself by discipline | enforced (structure); discipline-only (delegation) |
 
-Add project-specific rules below C-06. IDs are never reused.
+Add project-specific rules below C-07. IDs are never reused.
 
 ## Exceptions
 

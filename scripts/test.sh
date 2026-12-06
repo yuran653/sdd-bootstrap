@@ -236,6 +236,7 @@ expect_out "checklist 1/3 done" "Handoff progress is reported" sh scripts/sdd-ch
 d="$work/brown" && mkdir -p "$d" && cd "$d"
 printf '# Existing\n\nOur rules.\n' > AGENTS.md
 printf 'Use pnpm.\n' > CLAUDE.md
+printf 'Use Gemini.\n' > GEMINI.md
 sh "$root/scripts/bootstrap.sh" . >/dev/null
 sh "$root/scripts/bootstrap.sh" . >/dev/null
 expect_out "Our rules." "existing AGENTS.md content is kept" cat AGENTS.md
@@ -244,6 +245,9 @@ if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); ech
 n=$(grep -c '^@AGENTS.md$' CLAUDE.md)
 if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - CLAUDE.md imports AGENTS.md exactly once (got $n)"; fi
 expect_out "Use pnpm." "existing CLAUDE.md content is kept" cat CLAUDE.md
+n=$(grep -c '^@AGENTS.md$' GEMINI.md)
+if [ "$n" -eq 1 ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - GEMINI.md imports AGENTS.md exactly once (got $n)"; fi
+expect_out "Use Gemini." "existing GEMINI.md content is kept" cat GEMINI.md
 
 # --- v6: --set and --ci
 fixture setci
@@ -334,6 +338,45 @@ expect 0 "red-green: sdd:existing-behavior downgrades to a warning" env SDD_TEST
 rg_fixture rg-dirty "test_logout() { grep -q 'logout()' src/auth/login.sh; } # R-auth-01.c"
 echo x > untracked-change.txt && git add untracked-change.txt
 expect 1 "red-green refuses a dirty work tree" env SDD_TEST_CMD='sh {path} {name}' sh scripts/sdd-check.sh --diff main --red-green
+
+# --- v7: C-07 model routing
+R=.agents/skills/model-routing/SKILL.md
+# edit_routing <sed script>: applies it to the routing file of the current fixture.
+edit_routing() { sed "$1" "$R" > r && mv r "$R"; }
+fixture routing-ok
+expect 0 "fresh bootstrap passes the routing check" sh scripts/sdd-check.sh --strict
+fixture routing-missing
+rm "$R"
+expect 1 "missing routing file fails" sh scripts/sdd-check.sh
+fixture routing-undated
+edit_routing '/^Models as of:/d'
+expect 1 "routing file without 'Models as of' fails" sh scripts/sdd-check.sh
+fixture routing-old
+edit_routing 's/^Models as of: .*/Models as of: 2020-01-01/'
+expect 0 "old routing date only warns" sh scripts/sdd-check.sh --strict
+expect_out "days old" "old routing date is reported" sh scripts/sdd-check.sh
+fixture routing-pool
+edit_routing '/^| OpenCode | OpenCode/d'
+expect 1 "pools table without an OpenCode row fails" sh scripts/sdd-check.sh
+fixture routing-tier
+edit_routing '/^| T7 |/d'
+expect 1 "model table without a T7 row fails" sh scripts/sdd-check.sh
+fixture routing-noid
+edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] |/| T5 | Haiku |/'
+expect 1 "model table cell without a backticked ID fails" sh scripts/sdd-check.sh
+fixture routing-header
+edit_routing 's/^| Tier | Anthropic | Antigravity | OpenCode |$/| Tier | Claude | Gemini | Other |/'
+expect 1 "missing model table header fails" sh scripts/sdd-check.sh
+fixture routing-cross
+edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] | `gemini-4-hydrogen`/| T5 | `claude-haiku-5-5` [low] | `claude-haiku-5-5`/'
+expect 1 "a Claude ID in the Antigravity column fails" sh scripts/sdd-check.sh
+expect_out "row T5, Antigravity column: \`claude-haiku-5-5\`" "cross-pool token is reported with its row" sh scripts/sdd-check.sh
+fixture routing-orch
+edit_routing 's/`gemini-4-carbon` |/`gemini-pro-orchestrator-ARGON` |/'
+expect 1 "an Orchestrator or Argon ID fails" sh scripts/sdd-check.sh
+fixture routing-agents
+grep -vF "$R" AGENTS.md > a && mv a AGENTS.md
+expect 1 "AGENTS.md without the routing path fails" sh scripts/sdd-check.sh
 
 echo "passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

@@ -16,6 +16,14 @@ Run all of them before reporting code changes as done. Typos, comments, and docs
 
 <!-- sdd:begin - spec-driven workflow; bootstrap.sh appends this block to an existing AGENTS.md -->
 
+## Model routing
+
+Mandatory: at session start, before any other work, read `.agents/skills/model-routing/SKILL.md`. It picks the model and effort of every sub-agent.
+
+- Delegate to sub-agents without asking, by that file. Keep a task inline only when it is a single quick command or read.
+- Delegate only inside your session's pool (harness plus model family). Never call a model of another pool, even when the user names one.
+- When a routed model hits a limit (rate, quota, availability, context, effort), stop the whole flow and report. Do not switch models.
+
 ## Map
 
 | Path | Holds |

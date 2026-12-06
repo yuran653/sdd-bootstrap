@@ -2,10 +2,11 @@
 # Copies assets/project/ and one CI template (assets/ci/<ci>/) into a target directory,
 # preserving paths, then fills {{PLACEHOLDERS}} in the files it created.
 #
-# Existing files are never overwritten; they are reported as skipped. Two existing files get
+# Existing files are never overwritten; they are reported as skipped. Three existing files get
 # an idempotent append instead, so agents actually load the SDD workflow:
 #   AGENTS.md  - the template's <!-- sdd:begin --> ... <!-- sdd:end --> block, if absent.
 #   CLAUDE.md  - an "@AGENTS.md" import line, if it does not mention AGENTS.md.
+#   GEMINI.md  - the same import line, on the same condition.
 # Copied scripts/*.sh files are marked executable.
 #
 # Options:
@@ -83,7 +84,7 @@ while IFS="	" read -r from rel; do
     if [ -e "$dest" ]; then
         if [ "$rel" = "AGENTS.md" ] && ! grep -q 'sdd:begin' "$dest"; then
             append "$rel" "$(sed -n '/<!-- sdd:begin/,/<!-- sdd:end -->/p' "$src/AGENTS.md")" "SDD block"
-        elif [ "$rel" = "CLAUDE.md" ] && ! grep -q 'AGENTS\.md' "$dest"; then
+        elif { [ "$rel" = "CLAUDE.md" ] || [ "$rel" = "GEMINI.md" ]; } && ! grep -q 'AGENTS\.md' "$dest"; then
             append "$rel" "@AGENTS.md" "import AGENTS.md"
         elif [ "$dry_run" -eq 1 ]; then
             echo "would skip    $rel"

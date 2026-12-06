@@ -2,7 +2,7 @@
 name: sdd-bootstrap
 description: Bootstraps a spec-driven repository structure for coding agents in a new or existing project - AGENTS.md entry file, constitution, architecture doc, capability specs, change folders, decision log, SDD integrity check, CI (GitHub or GitLab), and the change-cycle skill. Use when asked to bootstrap, initialise or set up SDD or an agent-ready structure in a repository. Stack-agnostic - creates documents, folders, and SDD checks only, no source code or toolchain.
 metadata:
-  version: "0.7.0"
+  version: "0.8.0"
 ---
 
 # sdd-bootstrap
@@ -11,7 +11,7 @@ Creates the structure below in a target repository, then fills in the project-sp
 
 ```
 AGENTS.md                         entry file, always loaded - keep it thin
-CLAUDE.md                         one-line redirect to AGENTS.md
+CLAUDE.md, GEMINI.md              one-line redirects to AGENTS.md
 docs/architecture.md              modules and allowed dependencies
 docs/constitution.md              non-negotiable rules and what enforces each
 docs/decisions/INDEX.md           decision log and the binding "Do not" list
@@ -21,6 +21,7 @@ scripts/sdd-check.sh              automated SDD integrity check
 scripts/protect-branch.sh         one-time GitHub branch protection for C-02
 .github/workflows/sdd-check.yml   CI (--ci github, default) or .gitlab-ci.yml (--ci gitlab)
 .agents/skills/sdd-change/        the change cycle and its templates, loaded on demand
+.agents/skills/model-routing/     sub-agent model routing (C-07), mandatory, read at session start
 ```
 
 ## Inputs
@@ -56,7 +57,7 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
 
 ## Existing repository (brownfield)
 
-`bootstrap.sh` never overwrites existing files. It appends to two, once each: the `<!-- sdd:begin -->`…`<!-- sdd:end -->` block to an existing `AGENTS.md`, and an `@AGENTS.md` line to an existing `CLAUDE.md` that does not mention `AGENTS.md`.
+`bootstrap.sh` never overwrites existing files. It appends to three, once each: the `<!-- sdd:begin -->`…`<!-- sdd:end -->` block to an existing `AGENTS.md`, and an `@AGENTS.md` line to an existing `CLAUDE.md` or `GEMINI.md` that does not mention `AGENTS.md`.
 
 1. Run `bootstrap.sh --dry-run` with the same options and review the output.
 2. Run it for real to add only the missing files.
@@ -75,7 +76,7 @@ If an input is missing, ask for all missing inputs in one message. If nobody can
 
 ## What remains after bootstrap
 
-Enforced immediately: `C-01` (gitleaks history scan), `C-03` (criterion status and spec-to-test links; red-green when `CMD_TEST_ONE` is set), `C-04` (module-path heuristic), `C-05` (decision record keeping) and `C-06` (test-weakening guard on pull requests).
+Enforced immediately: `C-01` (gitleaks history scan), `C-03` (criterion status and spec-to-test links; red-green when `CMD_TEST_ONE` is set), `C-04` (module-path heuristic), `C-05` (decision record keeping), `C-06` (test-weakening guard on pull requests) and `C-07` (model-routing file structure and pool isolation; delegation itself is discipline).
 
 Needs a human: `C-02`. On GitHub, an admin runs `sh scripts/protect-branch.sh` (pull request, one approving review, passing `sdd-integrity`); it marks C-02 enforced. On GitLab, protect the branch and require passing pipelines and one approval in the project settings. Required review is also what makes "pre-authorized" Light changes and `sdd:light` commits accountable.
 

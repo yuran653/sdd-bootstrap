@@ -372,7 +372,7 @@ edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] | `gemini-4-hydrogen`/| T5 | 
 expect 1 "a Claude ID in the Antigravity column fails" sh scripts/sdd-check.sh
 expect_out "row T5, Antigravity column: \`claude-haiku-5-5\`" "cross-pool token is reported with its row" sh scripts/sdd-check.sh
 fixture routing-orch
-edit_routing 's/`gemini-4-carbon` |/`gemini-pro-orchestrator-ARGON` |/'
+edit_routing 's/`gemini-4-neon` \[high\] |/`gemini-pro-orchestrator-ARGON` [high] |/'
 expect 1 "an Orchestrator or Argon ID fails" sh scripts/sdd-check.sh
 fixture routing-agents
 grep -vF "$R" AGENTS.md > a && mv a AGENTS.md

@@ -16,7 +16,7 @@ A pool is a harness plus a model family. A session delegates only to models of i
 | Pool | Harness (T3 provider) | Models | Delegate with |
 |---|---|---|---|
 | Anthropic | Claude Code (`claudeAgent`) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | the native sub-agent tool (`Agent`) with `model` and `effort`; otherwise T3 `delegate_task` with provider `claudeAgent` |
-| Antigravity | Antigravity (`antigravity`) | `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen` | the native sub-agent tool with model and `thought_level`; otherwise T3 `delegate_task` with provider `antigravity` |
+| Antigravity | Antigravity (`antigravity`) | `gemini-4-neon`, `gemini-4-hydrogen` | the native sub-agent tool with model and `thought_level`; otherwise T3 `delegate_task` with provider `antigravity` |
 | OpenCode | OpenCode (`opencode`) | the `openrouter/...` and `opencode/...` IDs in section 3 | the native sub-agent tool with model and `variant`; otherwise T3 `delegate_task` with provider `opencode` |
 | OpenCode (free) | OpenCode (`opencode`) | the `openrouter/...:free` and `opencode/...-free` IDs in section 3 | the native sub-agent tool with model and `variant`; otherwise T3 `delegate_task` with provider `opencode` |
 
@@ -63,18 +63,18 @@ Spec writing is T0 whatever the domain.
 
 ## 3. Pick the model
 
-Brackets hold the value of the model's own option: `effort` (Anthropic), `thought_level` (Antigravity), `variant` (OpenCode). `gemini-4-carbon` has no option.
+Brackets hold the value of the model's own option: `effort` (Anthropic), `thought_level` (Antigravity), `variant` (OpenCode). `openrouter/recursive/flint-v1.1:free` has no option.
 
 | Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |
 |---|---|---|---|---|
-| T0 | `claude-opus-5-5` [high] | `gemini-4-carbon` | `openrouter/deepseek/deepseek-v4.1-flash-1017` [high] | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` [high] |
-| T1 | `claude-opus-5-5` [high] | `gemini-4-carbon` | `openrouter/deepseek/deepseek-v4.1-flash-1017` [max] | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` [high] |
-| T2 | `claude-opus-5-5` [medium] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [high] | `openrouter/particle-ai/particle-1:free` [high] |
-| T3 | `claude-sonnet-5-5` [medium] | `gemini-4-neon` [medium] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [low] | `openrouter/particle-ai/particle-1:free` [medium] |
-| T4 | plan `claude-opus-5-5` [high], edit `claude-sonnet-5-5` [low] | plan `gemini-4-neon` [high], edit `gemini-4-hydrogen` [medium] | plan `openrouter/deepseek/deepseek-v4.1-flash-1017` [high], edit `openrouter/z-ai/glm-5.3-flash` [high] | plan `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` [high], edit `openrouter/recursive/flint-v1.1:free` [low] |
-| T5 | `claude-haiku-5-5` [low] | `gemini-4-hydrogen` [low] | `openrouter/z-ai/glm-5.3-flash` [low] | `openrouter/recursive/flint-v1.1:free` [low] |
+| T0 | `claude-opus-5-5` [high] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [high] | `opencode/deepseek-v4.1-flash-free` [high] |
+| T1 | `claude-opus-5-5` [high] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [max] | `opencode/deepseek-v4.1-flash-free` [max] |
+| T2 | `claude-opus-5-5` [medium] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [high] | `opencode/deepseek-v4.1-flash-free` [high] |
+| T3 | `claude-sonnet-5-5` [medium] | `gemini-4-neon` [medium] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [low] | `opencode/nemotron-3.5-super-vl-free` [medium] |
+| T4 | plan `claude-opus-5-5` [high], edit `claude-sonnet-5-5` [medium] | plan `gemini-4-neon` [high], edit `gemini-4-hydrogen` [medium] | plan `openrouter/deepseek/deepseek-v4.1-flash-1017` [high], edit `openrouter/z-ai/glm-5.3-flash` [low] | plan `opencode/deepseek-v4.1-flash-free` [high], edit `opencode/nemotron-3.5-super-vl-free` [low] |
+| T5 | `claude-haiku-5-5` [low] | `gemini-4-hydrogen` [medium] | `openrouter/z-ai/glm-5.3-flash` [low] | `openrouter/recursive/flint-v1.1:free` |
 | T6 | `claude-haiku-5-5` [low] | `gemini-4-hydrogen` [low] | `openrouter/nvidia/nemotron-3.5-super-vl:free` [none], paid fallback `openrouter/z-ai/glm-5.3-flash` [low] | `openrouter/nvidia/nemotron-3.5-super-vl:free` [none] |
-| T7 | `claude-sonnet-5-5` [low] | `gemini-4-hydrogen` [low] | `opencode/subq-savant-1.4-free` [low] | `openrouter/nvidia/nemotron-3.5-lightning:free` [low] |
+| T7 | `claude-sonnet-5-5` [low] | `gemini-4-hydrogen` [low] | `opencode/subq-savant-1.4-free` [low], paid fallback `openrouter/z-ai/glm-5.3-flash` [low] | `opencode/subq-savant-1.4-free` [low] |
 
 Never use Claude's `ultrathink` or `ultracode` options. On OpenCode, use `none` only on T6.
 
@@ -85,10 +85,11 @@ When a sub-agent's output fails review or tests, rerun it on the same model one 
 | Effort scale | Levels, low to high |
 |---|---|
 | Anthropic | `low`, `medium`, `high`, `xhigh`, `max` |
-| Antigravity | `low`, `medium`, `high`, `xhigh` (`gemini-4-carbon` has none) |
+| Antigravity | `low`, `medium`, `high`, `xhigh` |
 | OpenCode | the model's own `variant` values, in the order T3 lists them |
+| OpenCode (free) | as OpenCode (`openrouter/recursive/flint-v1.1:free` has none) |
 
-The top level (`max`, `xhigh`, or the model's last variant) is used only for security fixes and data-loss bugs. For other work the level below the top is the ceiling. Failing at the ceiling, or on `gemini-4-carbon`, is a hard stop.
+The top level (`max`, `xhigh`, or the model's last variant) is used only for security fixes and data-loss bugs. For other work the level below the top is the ceiling. Failing at the ceiling, or on `openrouter/recursive/flint-v1.1:free`, is a hard stop.
 
 ## 5. Delegate
 
@@ -109,7 +110,7 @@ Stop the whole flow when any of these happens to a routed model:
 5. The requested effort level is not supported.
 6. The sub-agent fails at the effort ceiling of section 4.
 
-The only fallback: a free model whose row in section 3 names a paid fallback switches to that model once. Every other limit stops the flow. Do not retry on another model, do not continue the task inline, do not cross pools.
+The only fallback: a free model whose row in section 3 names a paid fallback switches to that model once. The OpenCode (free) pool has no fallback. Every other limit stops the flow. Do not retry on another model, do not continue the task inline, do not cross pools.
 
 Report, then wait for the user:
 

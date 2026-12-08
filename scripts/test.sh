@@ -358,6 +358,13 @@ expect_out "days old" "old routing date is reported" sh scripts/sdd-check.sh
 fixture routing-pool
 edit_routing '/^| OpenCode | OpenCode/d'
 expect 1 "pools table without an OpenCode row fails" sh scripts/sdd-check.sh
+fixture routing-pool-free
+edit_routing '/^| OpenCode (free) | OpenCode/d'
+expect 1 "pools table without an OpenCode (free) row fails" sh scripts/sdd-check.sh
+fixture routing-free-paid
+edit_routing 's/^\(| T7 |.*| \)`opencode\/subq-savant-1.4-free` \[low\] |$/\1`openrouter\/z-ai\/glm-5.3-flash` [low] |/'
+expect 1 "a paid ID in the OpenCode (free) column fails" sh scripts/sdd-check.sh
+expect_out "row T7, OpenCode (free) column: \`openrouter/z-ai/glm-5.3-flash\` is not a free model" "paid token in the free column is reported" sh scripts/sdd-check.sh
 fixture routing-tier
 edit_routing '/^| T7 |/d'
 expect 1 "model table without a T7 row fails" sh scripts/sdd-check.sh
@@ -365,7 +372,7 @@ fixture routing-noid
 edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] |/| T5 | Haiku |/'
 expect 1 "model table cell without a backticked ID fails" sh scripts/sdd-check.sh
 fixture routing-header
-edit_routing 's/^| Tier | Anthropic | Antigravity | OpenCode |$/| Tier | Claude | Gemini | Other |/'
+edit_routing 's/^| Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |$/| Tier | Claude | Gemini | Other | Free |/'
 expect 1 "missing model table header fails" sh scripts/sdd-check.sh
 fixture routing-cross
 edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] | `gemini-4-hydrogen`/| T5 | `claude-haiku-5-5` [low] | `claude-haiku-5-5`/'

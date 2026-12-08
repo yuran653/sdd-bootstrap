@@ -67,7 +67,7 @@ Brackets hold the value of the model's own option: `effort` (Anthropic), `though
 
 | Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |
 |---|---|---|---|---|
-| T0 | `claude-opus-5-5` [high] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [high] | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` [high] |
+| T0 | `claude-opus-5-5` [high] | `gemini-4-neon` [high] | `openrouter/z-ai/glm-5.4` [high] | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` [high] |
 | T1 | `claude-opus-5-5` [high] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [max] | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` [max] |
 | T2 | `claude-opus-5-5` [medium] | `gemini-4-neon` [high] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [high] | `openrouter/particle-ai/particle-1:free` [high] |
 | T3 | `claude-sonnet-5-5` [medium] | `gemini-4-neon` [medium] | `openrouter/deepseek/deepseek-v4.1-flash-1017` [low] | `openrouter/recursive/flint-v1.1:free` [medium] |

@@ -25,8 +25,9 @@
 #      capability's Code paths.
 #  12. C-07: .agents/skills/model-routing/SKILL.md exists, AGENTS.md names it, it has a
 #      "Models as of: YYYY-MM-DD" line (warn when older than SDD_ROUTING_MAX_DAYS, default 90),
-#      a pools table (Anthropic, Antigravity, OpenCode) and a model table (T0..T7) whose pool
-#      columns hold only that pool's IDs and no Orchestrator or Argon model.
+#      a pools table (Anthropic, Antigravity, OpenCode, OpenCode (free)) and a model table (T0..T7)
+#      whose pool columns hold only that pool's IDs and no Orchestrator or Argon model; the
+#      OpenCode (free) column holds only free IDs (:free, -free) and no paid fallback.
 # --strict: budgets fail at 120 / 150 lines; missing paths fail.
 # --diff <base-ref>: pull-request checks against <base-ref> (see check_diff below).
 # --red-green: with --diff and SDD_TEST_CMD (e.g. 'pytest {path}::{name}'), each criterion this
@@ -327,16 +328,16 @@ check_routing() {
     fi
     problems=$(awk -F'|' '
         function cell(i,  c) { c = $(i + 1); gsub(/^ +| +$/, "", c); return c }
-        BEGIN { h[2] = "Anthropic"; h[3] = "Antigravity"; h[4] = "OpenCode"
-                pre[2] = "claude-"; pre[3] = "gemini-"; pre[4] = "openrouter/|opencode/" }
+        BEGIN { h[2] = "Anthropic"; h[3] = "Antigravity"; h[4] = "OpenCode"; h[5] = "OpenCode (free)"
+                pre[2] = "claude-"; pre[3] = "gemini-"; pre[4] = "openrouter/|opencode/"; pre[5] = pre[4] }
         /^\| Pool \|/ && !pool_seen { t = "pool"; pool_seen = 1; next }
-        $0 == "| Tier | Anthropic | Antigravity | OpenCode |" { t = "model"; model_seen = 1; next }
+        $0 == "| Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |" { t = "model"; model_seen = 1; next }
         !/^\|/ { t = ""; next }
         /^\|[-:| ]+$/ { next }
         t == "pool" { pools[cell(1)] = 1 }
         t == "model" {
             tier = cell(1); tiers[tier] = 1
-            for (i = 2; i <= 4; i++) {
+            for (i = 2; i <= 5; i++) {
                 c = $(i + 1); n = 0
                 while (match(c, /`[^`]+`/)) {
                     tok = substr(c, RSTART + 1, RLENGTH - 2); c = substr(c, RSTART + RLENGTH); n++
@@ -344,14 +345,16 @@ check_routing() {
                         print "model table row " tier ", " h[i] " column: `" tok "` is an Orchestrator or Argon model, which is never routed. Replace it."
                     else if (tok !~ ("^(" pre[i] ")"))
                         print "model table row " tier ", " h[i] " column: `" tok "` is not an ID of the " h[i] " pool (" pre[i] "). A pool column names only its own models."
+                    else if (i == 5 && tok !~ /(:free|-free)$/)
+                        print "model table row " tier ", " h[i] " column: `" tok "` is not a free model. The OpenCode (free) pool names only :free and -free IDs."
                 }
                 if (n == 0) print "model table row " tier ", " h[i] " column has no backticked model ID. Add one."
             }
         }
         END {
-            split("Anthropic Antigravity OpenCode", p, " ")
-            for (i = 1; i <= 3; i++) if (!(p[i] in pools)) print "the pools table (header \"| Pool |\") has no " p[i] " row. Restore it."
-            if (!model_seen) { print "the model table (header \"| Tier | Anthropic | Antigravity | OpenCode |\") is missing. Restore it."; exit }
+            split("Anthropic|Antigravity|OpenCode|OpenCode (free)", p, "|")
+            for (i = 1; i <= 4; i++) if (!(p[i] in pools)) print "the pools table (header \"| Pool |\") has no " p[i] " row. Restore it."
+            if (!model_seen) { print "the model table (header \"| Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |\") is missing. Restore it."; exit }
             for (i = 0; i <= 7; i++) if (!(("T" i) in tiers)) print "the model table has no T" i " row. Restore it."
         }' "$r")
     [ -n "$problems" ] || return 0

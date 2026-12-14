@@ -6,6 +6,8 @@ Only what this change adds, modifies or removes. Delete the sections that are em
 
 ### R-<capability>-NN: <short name>
 
+Index: <term>, <term>
+
 <One statement, observable from outside: condition, behavior, result.>
 
 - **R-<capability>-NN.a** WHEN <condition> THEN <observable result>.
@@ -15,6 +17,8 @@ Only what this change adds, modifies or removes. Delete the sections that are em
 Give the full new text of the requirement. It replaces the block with the same ID.
 
 ### R-<capability>-NN: <short name>
+
+Index: <term>, <term>
 
 <New statement.>
 

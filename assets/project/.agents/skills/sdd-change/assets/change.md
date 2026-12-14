@@ -1,7 +1,7 @@
 # Change: <short title>
 
 > **Light change steps.** Delete this block when the proposal is written.
-> 1. Read the capability's spec and `docs/decisions/INDEX.md`. Fill the sections below following `authoring.md`.
+> 1. Read the requirements you will touch (`sh scripts/sdd-check.sh --index <word>`, `--show <ID>`) and `docs/decisions/INDEX.md`. Fill the sections below following `authoring.md`.
 > 2. Stop for explicit approval, unless the user's first prompt pre-authorized this change and no `[TODO-CLARIFY]` remains. A PR containing only this folder is a valid way to ask.
 > 3. Implement and test per "Test rules". Keep the checklist and Handoff current.
 > 4. Scope grows (another module, a public contract, a rejected alternative)? Add `design.md` and `tasks.md` here, read `cycle.md`, and stop for approval again.
@@ -15,7 +15,7 @@
 
 ## Capability & scope
 
-- **Capability:** `<capability>`
+- **Capability:** `<capability>` (existing; for a new one add the line ``New capability: `<capability>` - <reason>; ruled out: <capabilities considered>``)
 - **Out of scope:** <what this change deliberately does not touch>
 - **Open questions:** none (or `[TODO-CLARIFY: <question>]`)
 
@@ -24,6 +24,8 @@
 ### ADDED
 
 ### R-<capability>-NN: <short name>
+
+Index: <term>, <term>
 
 <One statement, observable from outside: condition, behavior, result. No implementation detail.>
 

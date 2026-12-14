@@ -62,18 +62,18 @@ sh "$root/scripts/bootstrap.sh" --set PROJECT_NAME=demo --set PROJECT_PURPOSE=De
 mkdir -p specs/auth src/auth tests
 echo '| `auth` | `specs/auth/spec.md` | `src/auth/` | Login |' >> specs/INDEX.md
 echo 'login() { :; }' > src/auth/login.sh
-printf '%s\n' '# Capability: auth' '' '### R-auth-01: Login' '' 'Valid users log in.' '' \
+printf '%s\n' '# Capability: auth' '' '### R-auth-01: Login' '' 'Index: login' '' 'Valid users log in.' '' \
     '- **R-auth-01.a** [verified] WHEN valid credentials THEN a session starts.' \
     '  Test: `tests/login_test.sh::test_login`' > specs/auth/spec.md
 printf '%s\n' "test_login() { grep -q 'login()' src/auth/login.sh; } # R-auth-01.a" '"$1"' > tests/login_test.sh
 printf '%s\n' 'set -e' 'for f in tests/*_test.sh; do for t in $(sed -nE "s/^(test_[a-z_]+)\(\).*/\1/p" "$f"); do sh "$f" "$t"; done; done' > tests/run.sh
 sh "$root/scripts/check.sh" . >/dev/null
-git init -q -b main . && git add -A && git commit -qm base
+git add -A && git commit -qm base
 git init -q --bare "$work/origin.git" && git remote add origin "$work/origin.git" && git push -q origin main
 
 # 1. Well-formed behavior change.
 git checkout -qb add-logout
-printf '%s\n' '' '### R-auth-02: Logout' '' 'Users can end their session.' '' \
+printf '%s\n' '' '### R-auth-02: Logout' '' 'Index: logout' '' 'Users can end their session.' '' \
     '- **R-auth-02.a** [verified] WHEN a user logs out THEN the session ends.' \
     '  Test: `tests/logout_test.sh::test_logout`' >> specs/auth/spec.md
 printf '%s\n' "test_logout() { grep -q 'logout()' src/auth/login.sh; } # R-auth-02.a" '"$1"' > tests/logout_test.sh
@@ -90,7 +90,7 @@ run_steps "PR dropping a criterion citation fails the SDD step" "SDD integrity c
 
 # 3. Vacuous test.
 git checkout -q main && git checkout -qb vacuous
-printf '%s\n' '' '### R-auth-02: Logout' '' 'Users can end their session.' '' \
+printf '%s\n' '' '### R-auth-02: Logout' '' 'Index: logout' '' 'Users can end their session.' '' \
     '- **R-auth-02.a** [verified] WHEN a user logs out THEN the session ends.' \
     '  Test: `tests/logout_test.sh::test_logout`' >> specs/auth/spec.md
 printf '%s\n' "test_logout() { true; } # R-auth-02.a" '"$1"' > tests/logout_test.sh

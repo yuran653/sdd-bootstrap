@@ -23,11 +23,12 @@
 #      that docs/architecture.md does not let it depend on. Mark a deliberate line `sdd:allow-dep`.
 #  11. An open change's Handoff is not older than the latest commit or uncommitted edit to its
 #      capability's Code paths.
-#  12. C-07: .agents/skills/model-routing/SKILL.md exists, AGENTS.md names it, it has a
-#      "Models as of: YYYY-MM-DD" line (warn when older than SDD_ROUTING_MAX_DAYS, default 90),
-#      a pools table (Anthropic, Antigravity, OpenCode, OpenCode (free)) and a model table (T0..T7)
-#      whose pool columns hold only that pool's IDs and no Orchestrator or Argon model; the
-#      OpenCode (free) column holds only free IDs (:free, -free) and no paid fallback.
+#  12. C-07: .agents/skills/model-routing/SKILL.md and its quota.sh exist, AGENTS.md names the file,
+#      it has a "Models as of: YYYY-MM-DD" line (warn when older than SDD_ROUTING_MAX_DAYS,
+#      default 90) and a tier table with tiers 1 to 3 that names only claude-* and gemini-* models,
+#      each in one tier, and no Orchestrator or Argon model.
+#  13. Requirements without an "Index:" line, specs over 20 KB and requirements over 3 KB (warn).
+#  14. Commands still "not set" in AGENTS.md although the repository has code (warn).
 # --strict: budgets fail at 120 / 150 lines; missing paths fail.
 # --diff <base-ref>: pull-request checks against <base-ref> (see check_diff below).
 # --red-green: with --diff and SDD_TEST_CMD (e.g. 'pytest {path}::{name}'), each criterion this
@@ -35,10 +36,14 @@
 #      Needs a clean work tree. 'sdd:existing-behavior <ID>' in a commit message downgrades a
 #      pass-on-base to a warning (a spec gap documenting behavior that already existed).
 # --affected <path>...: print the capabilities whose Code paths cover the given paths, then exit.
+# --index [<word>...]: print the alphabetical index "term -> requirement IDs" built from the specs'
+#      "Index:" lines, headings and specs/INDEX.md; with words, only the entries that match one.
+# --show <ID>...: print those requirements with their criteria, and the IDs they refer to.
+# --compact <spec.md>...: compare the work tree with HEAD the way an "sdd:compact" commit is checked.
 # SDD_SKIP_PATTERN: extra ERE alternatives for the C-06 test-skip detector.
 #
 # Usage: [SDD_TEST_PATHS="tests"] sh scripts/sdd-check.sh [--strict] [--diff <base-ref> [--red-green]]
-#        sh scripts/sdd-check.sh --affected <path>...
+#        sh scripts/sdd-check.sh --affected <path>... | --index [<word>...] | --show <ID>... | --compact <spec.md>...
 
 set -eu
 
@@ -103,6 +108,115 @@ affected_caps() {
             case "$f" in $cp|$cp/*) echo "$cap" ;; esac
         done
     done | sort -u
+}
+
+# A requirement is a "### <ID>: <name>" block, up to the next heading of level 1 to 3.
+req_head='^### [A-Z]+-[A-Za-z0-9_-]+:'
+
+all_specs() { find specs -mindepth 2 -maxdepth 2 -name 'spec.md' 2>/dev/null | sort; }
+
+# show_index [<word>...]: "term -> IDs" in alphabetical order.
+show_index() {
+    {
+        # shellcheck disable=SC2046
+        [ -z "$(all_specs)" ] || awk -v head="$req_head" '
+            $0 ~ head { id = $2; sub(/:$/, "", id); t = $0; sub(/^### [^:]*: */, "", t); print t "\t" id; next }
+            /^#/ && !/^####/ { id = "" }
+            id != "" && /^Index:/ {
+                sub(/^Index: */, ""); n = split($0, terms, / *, */)
+                for (i = 1; i <= n; i++) if (terms[i] != "") print terms[i] "\t" id
+            }' $(all_specs)
+        [ ! -f specs/INDEX.md ] || awk -F'|' 'NF >= 5 {
+            cap = $2; gsub(/[ `]/, "", cap)
+            if (cap == "" || cap == "Capability" || cap ~ /^:?-+:?$/) next
+            sum = $(NF - 1); gsub(/^ +| +$/, "", sum)
+            print "[capability] " cap " - " sum "\t" ($3 ~ /not yet written/ ? "no spec yet" : "specs/" cap "/spec.md")
+        }' specs/INDEX.md
+    } | LC_ALL=C sort -f -u | awk -F'\t' -v words="$(printf '%s\n' "$@" | tr '\n' '\t')" '
+        BEGIN { n = split(tolower(words), w, "\t") }
+        {
+            hit = 0; any = 0
+            for (i = 1; i <= n; i++) if (w[i] != "") { any = 1; if (index(tolower($0), w[i])) hit = 1 }
+            if (any && !hit) next
+            if (tolower($1) == tolower(term)) { ids = ids ", " $2; next }
+            if (term != "") print term " -> " ids
+            term = $1; ids = $2
+        }
+        END {
+            if (term != "") { print term " -> " ids; exit }
+            print "No index entry matches. Try other words, or --index alone for the whole index."; exit 1
+        }'
+}
+
+# show_reqs <ID>...: the requirement blocks; a criterion ID shows its requirement.
+show_reqs() {
+    rc=0
+    for want in "$@"; do
+        want=${want%%.*}
+        # shellcheck disable=SC2046
+        [ -n "$(all_specs)" ] && awk -v want="$want" '
+            /^#/ && !/^####/ { on = 0 }
+            index($0, "### " want ":") == 1 { on = 1; found = 1; print "<!-- " FILENAME " -->" }
+            on {
+                print; rest = $0
+                while (match(rest, /(R|FR)-[A-Za-z0-9_-]+-[0-9]+/)) {
+                    id = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+                    if (id != want && !(id in seen)) { seen[id] = 1; refs = refs " " id }
+                }
+            }
+            END { if (refs != "") print "Refers to:" refs "\n"; exit !found }' $(all_specs) \
+            || { echo "No requirement $want in specs/." >&2; rc=1; }
+    done
+    return $rc
+}
+
+# req_rows (stdin: spec text): "<ID><TAB><1 if it has Index:><TAB><bytes><TAB><text>" per requirement.
+# The text leaves out statuses, Test: and Index: lines, so it changes only when the meaning may have.
+req_rows() {
+    LC_ALL=C awk -v head="$req_head" '
+        function flush() { if (id != "") { gsub(/[[:space:]]+/, " ", txt); print id "\t" idx "\t" size "\t" txt }; id = "" }
+        /^#/ && !/^####/ { flush() }
+        $0 ~ head { id = $2; sub(/:$/, "", id); txt = ""; idx = 0; size = 0 }
+        id == "" { next }
+        { size += length($0) + 1 }
+        /^Index: *[^ <]/ { idx = 1; next }
+        /^Index:/ || /^[[:space:]]*Test:/ { next }
+        { line = $0; if (line ~ /^- \*\*/) sub(/\[(verified|untested|drift)[^]]*\]/, "", line); txt = txt " " line }
+        END { flush() }'
+}
+
+# spec_facts (stdin: spec text): what a compaction must keep. "ID" rows are requirement IDs and each
+# criterion with its status and test; "FACT" rows are the numbers and `code` values in the text.
+spec_facts() {
+    LC_ALL=C awk -v head="$req_head" '
+        /^Index:/ { next }
+        $0 ~ head { id = $2; sub(/:$/, "", id); print "ID\t" id; sub(/^### [^:]*:/, "") }
+        /^[[:space:]]*Test:/ { sub(/^[[:space:]]*/, ""); print "ID\t" crit " " $0; next }
+        /^- \*\*[A-Z]+-[^*]+\*\*/ {
+            crit = $2; gsub(/\*/, "", crit); st = ""
+            if (match($0, /\[(verified|untested|drift)[^]]*\]/)) { st = substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH) }
+            print "ID\t" crit " " st
+        }
+        {
+            while (match($0, /`[^`]+`/)) { print "FACT\t" substr($0, RSTART, RLENGTH); $0 = substr($0, 1, RSTART - 1) " " substr($0, RSTART + RLENGTH) }
+            gsub(/[A-Z]+-[A-Za-z0-9_-]+-[0-9]+(\.[a-z]+)?/, " ")
+            while (match($0, /[0-9][0-9.,:]*/)) {
+                n = substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH)
+                sub(/[.,:]+$/, "", n); print "FACT\t" n
+            }
+        }' | LC_ALL=C sort -u
+}
+
+# compact_check <label> <old spec file> <new spec file>: fails when a compaction lost something.
+compact_check() {
+    spec_facts < "$2" > "$2.facts"; spec_facts < "$3" > "$3.facts"
+    lost=$(LC_ALL=C comm -23 "$2.facts" "$3.facts")
+    added=$(LC_ALL=C comm -13 "$2.facts" "$3.facts" | grep '^ID' || true)
+    [ -z "$lost$added" ] || err "Compaction of $1 must keep every ID, status, test link, number and \`code\` value.
+Lost:
+${lost:-none}
+New IDs, statuses or tests:
+${added:-none}"
 }
 
 check_line_budget() {
@@ -193,6 +307,17 @@ EOF
     done
 
     # shellcheck disable=SC2086
+    rows=$(cat $spec_files | req_rows)
+    no_index=$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" && $2 == 0 { printf "%s ", $1 }')
+    [ -z "$no_index" ] || warn "Requirements without an 'Index: <terms>' line: $no_index"
+    big=$(printf '%s\n' "$rows" | awk -F'\t' '$3 > 3072 { printf "%s (%d bytes) ", $1, $3 }')
+    for sf in $spec_files; do
+        size=$(wc -c < "$sf" | tr -d ' ')
+        [ "$size" -le 20480 ] || big="$big$sf ($size bytes) "
+    done
+    [ -z "$big" ] || warn "Over 3 KB per requirement or 20 KB per spec; suggest /compact-spec to the user: $big"
+
+    # shellcheck disable=SC2086
     drift_items=$(grep -nE '\[drift:[^]]+\]' $spec_files || true)
     [ -z "$drift_items" ] || say INFO "Active [drift] criteria (fix pending):
 $drift_items"
@@ -220,6 +345,15 @@ $untested_items"
     else
         err "specs/INDEX.md is missing"
     fi
+}
+
+# A command left "not set" at bootstrap must be filled in once the repository has code.
+check_commands() {
+    unset_cmds=$(sed -nE 's/^- (Build|Lint|Type-check|Test): not set.*/\1/p' AGENTS.md 2>/dev/null | tr '\n' ' ')
+    [ -n "$unset_cmds" ] || return 0
+    code=$(find . -type f ! -path './.*' ! -path './specs/*' ! -path './docs/*' ! -path './changes/*' \
+        ! -path './scripts/sdd-check.sh' ! -path './scripts/protect-branch.sh' ! -name '*.md' ! -name 'LICENSE*' 2>/dev/null | head -n 1)
+    [ -z "$code" ] || warn "AGENTS.md has commands 'not set' ($unset_cmds) but the repository has code ($code). Ask for them, then add each to AGENTS.md and to the CI project-checks step; write 'none' for one the project does not need."
 }
 
 # Paths named in specs/INDEX.md (Code paths) and docs/architecture.md (module Path) must exist.
@@ -309,53 +443,43 @@ check_decisions() {
     done
 }
 
-# C-07: the model-routing file keeps its structure, and each pool column names only its pool's models.
+# C-07: the model-routing file keeps its structure and names only Claude and Gemini models.
 check_routing() {
     r=.agents/skills/model-routing/SKILL.md
-    if [ ! -f "$r" ]; then
-        err "C-07: $r is missing. Restore it from the sdd-bootstrap template and fill in the current models."
-        return 0
-    fi
+    for f in "$r" "${r%/*}/quota.sh"; do
+        [ -f "$f" ] || { err "C-07: $f is missing. Restore it from the sdd-bootstrap template."; return 0; }
+    done
     grep -qF "$r" AGENTS.md 2>/dev/null \
-        || err "C-07: AGENTS.md does not name $r. Restore its 'Model routing' section from the sdd-bootstrap template."
+        || err "C-07: AGENTS.md does not name $r. Restore its 'Sub-agents' section from the sdd-bootstrap template."
     as_of=$(sed -nE 's/^Models as of: ([0-9]{4}-[0-9]{2}-[0-9]{2})$/\1/p' "$r" | head -n 1)
     if [ -z "$as_of" ]; then
-        err "C-07: $r has no 'Models as of: YYYY-MM-DD' line. Add one with the date the model tables were last checked."
+        err "C-07: $r has no 'Models as of: YYYY-MM-DD' line. Add one with the date the tier table was last checked."
     else
         max=${SDD_ROUTING_MAX_DAYS:-90}
         age=$(echo "$as_of" | awk -v today="${SDD_TODAY:-$(date +%Y-%m-%d)}" "$dn_awk"'{ print dn(today) - dn($0) }')
-        [ "$age" -le "$max" ] || warn "C-07: $r models are $age days old (as of $as_of, limit $max). Check the current catalog, then update the tables and the date."
+        [ "$age" -le "$max" ] || warn "C-07: $r models are $age days old (as of $as_of, limit $max). Check the current catalog, then update the table and the date."
     fi
     problems=$(awk -F'|' '
-        function cell(i,  c) { c = $(i + 1); gsub(/^ +| +$/, "", c); return c }
-        BEGIN { h[2] = "Anthropic"; h[3] = "Antigravity"; h[4] = "OpenCode"; h[5] = "OpenCode (free)"
-                pre[2] = "claude-"; pre[3] = "gemini-"; pre[4] = "openrouter/|opencode/"; pre[5] = pre[4] }
-        /^\| Pool \|/ && !pool_seen { t = "pool"; pool_seen = 1; next }
-        $0 == "| Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |" { t = "model"; model_seen = 1; next }
-        !/^\|/ { t = ""; next }
-        /^\|[-:| ]+$/ { next }
-        t == "pool" { pools[cell(1)] = 1 }
-        t == "model" {
-            tier = cell(1); tiers[tier] = 1
-            for (i = 2; i <= 5; i++) {
-                c = $(i + 1); n = 0
-                while (match(c, /`[^`]+`/)) {
-                    tok = substr(c, RSTART + 1, RLENGTH - 2); c = substr(c, RSTART + RLENGTH); n++
-                    if (tolower(tok) ~ /orchestrator|argon/)
-                        print "model table row " tier ", " h[i] " column: `" tok "` is an Orchestrator or Argon model, which is never routed. Replace it."
-                    else if (tok !~ ("^(" pre[i] ")"))
-                        print "model table row " tier ", " h[i] " column: `" tok "` is not an ID of the " h[i] " pool (" pre[i] "). A pool column names only its own models."
-                    else if (i == 5 && tok !~ /(:free|-free)$/)
-                        print "model table row " tier ", " h[i] " column: `" tok "` is not a free model. The OpenCode (free) pool names only :free and -free IDs."
-                }
-                if (n == 0) print "model table row " tier ", " h[i] " column has no backticked model ID. Add one."
+        $0 == "| Tier | Effort | Work | Models |" { t = 1; seen = 1; next }
+        !/^\|/ { t = 0; next }
+        !t || /^\|[-:| ]+$/ { next }
+        {
+            tier = $2; gsub(/[^0-9]/, "", tier); tiers[tier] = 1
+            e = $3; gsub(/ /, "", e)
+            if (e !~ /^(low|medium|high)$/) print "tier " tier " has effort \"" e "\". Use low, medium or high."
+            c = $5; n = 0
+            while (match(c, /`[^`]+`/)) {
+                tok = substr(c, RSTART + 1, RLENGTH - 2); c = substr(c, RSTART + RLENGTH); n++
+                if (tolower(tok) ~ /orchestrator|argon/) print "tier " tier ": `" tok "` is an Orchestrator or Argon model, which is never routed. Replace it."
+                else if (tok !~ /^(claude|gemini)-/) print "tier " tier ": `" tok "` is not a claude-* or gemini-* model. Other families are not routed."
+                else if ((tok in home) && home[tok] != tier) print "`" tok "` is in tiers " home[tok] " and " tier ". A model belongs to one tier."
+                home[tok] = tier
             }
+            if (n == 0) print "tier " tier " has a row with no backticked model ID. Add one."
         }
         END {
-            split("Anthropic|Antigravity|OpenCode|OpenCode (free)", p, "|")
-            for (i = 1; i <= 4; i++) if (!(p[i] in pools)) print "the pools table (header \"| Pool |\") has no " p[i] " row. Restore it."
-            if (!model_seen) { print "the model table (header \"| Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |\") is missing. Restore it."; exit }
-            for (i = 0; i <= 7; i++) if (!(("T" i) in tiers)) print "the model table has no T" i " row. Restore it."
+            if (!seen) { print "the tier table (header \"| Tier | Effort | Work | Models |\") is missing. Restore it."; exit }
+            for (i = 1; i <= 3; i++) if (!(i in tiers)) print "the tier table has no tier " i " row. Restore it."
         }' "$r")
     [ -n "$problems" ] || return 0
     while IFS= read -r line; do err "C-07: $r: $line"; done <<EOF
@@ -393,7 +517,7 @@ handoff_fresh() {
     cap=$(sed -nE 's/^- \*\*Capability:\*\* *`([^`]+)`.*/\1/p' "$1"/change.md "$1"/proposal.md 2>/dev/null | head -n 1)
     cps=$(index_code_paths | awk -F'\t' -v c="$cap" '$1 == c { print $2 }')
     if [ -z "$cps" ]; then
-        set -- "$1" . ':!specs/' ':!docs/' ':!changes/' ':!.github/' ':!.agents/' ':!*.md'
+        set -- "$1" . ':!specs/' ':!docs/' ':!changes/' ':!.github/' ':!.agents/' ':!.claude/' ':!*.md'
     else
         # shellcheck disable=SC2086
         set -- "$1" $cps
@@ -408,14 +532,84 @@ handoff_fresh() {
     fi
 }
 
+# spec_delta <git diff range...>: criterion changes as SUBST, DOWN and NEWV rows (see check_diff).
+spec_delta() {
+    git diff "$@" -- specs/ | awk '
+        /^[-+]/ && !/^(---|\+\+\+) / {
+            sign = substr($0, 1, 1); line = substr($0, 2)
+            if (!match(line, /^- \*\*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+\*\*/)) next
+            id = substr(line, 5, RLENGTH - 6)
+            txt = substr(line, RLENGTH + 1); gsub(/\[[^]]*\]/, "", txt); gsub(/[[:space:]]+/, " ", txt)
+            st = (line ~ /\[verified\]/) ? "v" : "o"
+            if (sign == "-") { old[id] = txt; ost[id] = st } else { new[id] = txt; nst[id] = st }
+            ids[id] = 1
+        }
+        END {
+            for (id in ids) {
+                if (!(id in old) || !(id in new) || old[id] != new[id]) print "SUBST\t" id
+                else if (ost[id] == "v" && nst[id] == "o") print "DOWN\t" id
+                if ((id in new) && nst[id] == "v" && (!(id in old) || ost[id] != "v" || old[id] != new[id])) print "NEWV\t" id
+            }
+        }'
+}
+
+# Each "sdd:compact" commit touches only spec.md files and loses nothing.
+check_compactions() {
+    tmp=$(mktemp -d)
+    for c in $compactions; do
+        for f in $(git diff-tree --no-commit-id --name-only -r "$c"); do
+            case "$f" in
+                specs/*/spec.md)
+                    git show "$c^:$f" > "$tmp/old" 2>/dev/null || : > "$tmp/old"
+                    git show "$c:$f" > "$tmp/new" 2>/dev/null || : > "$tmp/new"
+                    compact_check "$f" "$tmp/old" "$tmp/new" ;;
+                *) err "'sdd:compact' commit $(git rev-parse --short "$c") changes $f. A compaction commit changes only specs/<capability>/spec.md." ;;
+            esac
+        done
+    done
+    rm -rf "$tmp"
+}
+
+# Spec reuse: a new capability needs a stated reason, and is named after behavior, not a ticket number.
+check_new_capabilities() {
+    reasons=$(git log "$base..HEAD" --format=%B; git diff "$base...HEAD" -- changes/ | sed -n 's/^+//p')
+    for f in $(git diff --no-renames --name-only --diff-filter=A "$base...HEAD" -- specs/ | grep -E '^specs/[^/]+/spec\.md$' || true); do
+        cap=$(basename "$(dirname "$f")")
+        case "$cap" in [0-9]*) err "New capability '$cap' is named like a ticket. Name the behavior, or extend the capability that owns it." ; continue ;; esac
+        git show "$base:specs/INDEX.md" 2>/dev/null | grep -qE "^\| *\`?$cap\`? *\|" && continue
+        printf '%s\n' "$reasons" | grep 'New capability:' | grep -v '<' | grep -F "\`$cap\`" | grep -qi 'ruled out: *[^ ]' \
+            || err "New capability '$cap' has no reason. Reuse the spec that owns the behavior, or add to the change or a commit message: New capability: \`$cap\` - <reason>; ruled out: <capabilities considered, or none exist>"
+    done
+}
+
+# A requirement that is new or reworded in this PR carries index terms.
+check_new_index_terms() {
+    tmp=$(mktemp)
+    for f in $(git ls-tree -r --name-only "$base" -- specs/ | grep -E '^specs/[^/]+/spec\.md$' || true); do
+        git show "$base:$f"
+    done | req_rows > "$tmp"
+    # shellcheck disable=SC2046
+    missing=$([ -z "$(all_specs)" ] || cat $(all_specs) | req_rows | awk -F'\t' -v old="$tmp" '
+        BEGIN { while ((getline l < old) > 0) { split(l, p, "\t"); was[p[1]] = p[4] } }
+        $2 == 0 && (!($1 in was) || was[$1] != $4) { printf "%s ", $1 }')
+    rm -f "$tmp"
+    [ -z "$missing" ] || err "New or reworded requirements without an 'Index: <term>, <term>' line: $missing"
+}
+
 # Pull-request checks against a base ref.
 check_diff() {
     git rev-parse --verify --quiet "$base" >/dev/null || { err "--diff: unknown ref '$base'"; return 0; }
     changed=$(git diff --name-only "$base...HEAD")
+    compactions=$(git log --no-merges --format='%H %s' "$base..HEAD" | awk '$2 == "sdd:compact" { print $1 }')
+    others=$(git log --no-merges --format='%H %s' "$base..HEAD" | awk '$2 != "sdd:compact" { print $1 }')
+    check_compactions
+    check_new_capabilities
+    check_new_index_terms
     code_files=""
     for f in $changed; do
         case "$f" in
-            specs/*|docs/*|changes/*|.github/*|.agents/*|*.md) ;;
+            specs/*|docs/*|changes/*|.github/*|.agents/*|.claude/*|*.md) ;;
+            scripts/sdd-check.sh|scripts/protect-branch.sh) ;;
             *) code_files="$code_files $f" ;;
         esac
     done
@@ -424,7 +618,7 @@ check_diff() {
     # An open change may be reviewed as a proposal-only PR, but code must not merge before it is archived.
     open=$(open_changes)
     if [ -n "$open" ] && [ -n "$code_files" ]; then
-        err "Code changed while change folders are unarchived. Archive them before merge (sdd-change cycle step 7):
+        err "Code changed while change folders are unarchived. Archive them before merge (sdd-change cycle step 6):
 $open"
     fi
 
@@ -436,6 +630,9 @@ $open"
     fi
 
     spec_changed=$(printf '%s\n' "$changed" | grep -E '^specs/[^/]+/spec\.md$' || true)
+    if [ -n "$compactions" ]; then
+        spec_changed=$(for c in $others; do git diff-tree --no-commit-id --name-only -r "$c"; done | grep -E '^specs/[^/]+/spec\.md$' | sort -u || true)
+    fi
     archive_added=$(git diff --name-only --diff-filter=A "$base...HEAD" -- changes/archive/ || true)
     light=0
     git log "$base..HEAD" --format=%B | grep -qi 'sdd:light' && light=1
@@ -459,29 +656,19 @@ $new_drift"
     # C-06. A criterion change is "substantive" when the criterion is added, removed, or its
     # WHEN/THEN text changes. A status-only edit ([verified] -> [untested: ...]) is not, so it
     # cannot license dropping a test.
-    spec_delta=$(git diff "$base...HEAD" -- specs/ | awk '
-        /^[-+]/ && !/^(---|\+\+\+) / {
-            sign = substr($0, 1, 1); line = substr($0, 2)
-            if (!match(line, /^- \*\*R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+\*\*/)) next
-            id = substr(line, 5, RLENGTH - 6)
-            txt = substr(line, RLENGTH + 1); gsub(/\[[^]]*\]/, "", txt); gsub(/[[:space:]]+/, " ", txt)
-            st = (line ~ /\[verified\]/) ? "v" : "o"
-            if (sign == "-") { old[id] = txt; ost[id] = st } else { new[id] = txt; nst[id] = st }
-            ids[id] = 1
-        }
-        END {
-            for (id in ids) {
-                if (!(id in old) || !(id in new) || old[id] != new[id]) print "SUBST\t" id
-                else if (ost[id] == "v" && nst[id] == "o") print "DOWN\t" id
-                if ((id in new) && nst[id] == "v" && (!(id in old) || ost[id] != "v" || old[id] != new[id])) print "NEWV\t" id
-            }
-        }')
-    subst_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^SUBST.//p')
-    down_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^DOWN.//p' | tr '\n' ' ')
+    delta=$(spec_delta "$base...HEAD")
+    if [ -n "$compactions" ]; then
+        # Wording changed by a compaction is not a spec change: keep only what other commits did.
+        real=$(for c in $others; do spec_delta "$c^" "$c"; done)
+        delta=$(printf '%s\n' "$delta" | while IFS= read -r l; do
+            if printf '%s\n' "$real" | grep -qxF -- "$l"; then printf '%s\n' "$l"; fi; done)
+    fi
+    subst_ids=$(printf '%s\n' "$delta" | sed -n 's/^SUBST.//p')
+    down_ids=$(printf '%s\n' "$delta" | sed -n 's/^DOWN.//p' | tr '\n' ' ')
     [ -z "$down_ids" ] || warn "Criteria downgraded from [verified] with unchanged text (needs reviewer approval): $down_ids"
 
     id_re='R-[A-Za-z0-9_-]+-[0-9]+\.[a-z]+'
-    test_diff=$(git diff "$base...HEAD" -- . ':!specs/' ':!docs/' ':!changes/' ':!.agents/' ':!.github/' ':!scripts/sdd-check.sh')
+    test_diff=$(git diff "$base...HEAD" -- . ':!specs/' ':!docs/' ':!changes/' ':!.agents/' ':!.claude/' ':!.github/' ':!scripts/sdd-check.sh')
     removed_ids=$(printf '%s\n' "$test_diff" | grep -E '^-' | grep -vE '^--- ' | grep -oE "$id_re" | sort -u || true)
     added_ids=$(printf '%s\n' "$test_diff" | grep -E '^\+' | grep -vE '^\+\+\+ ' | grep -oE "$id_re" | sort -u || true)
     lost=""
@@ -500,7 +687,7 @@ $new_drift"
 $skips"
     fi
 
-    newv_ids=$(printf '%s\n' "$spec_delta" | sed -n 's/^NEWV.//p')
+    newv_ids=$(printf '%s\n' "$delta" | sed -n 's/^NEWV.//p')
     [ "$red_green" -eq 0 ] || red_green_check
 }
 
@@ -545,7 +732,7 @@ EOF
     # Revert every non-test file the PR changed, run, then restore HEAD.
     revert=""
     for f in $(git diff --name-only "$base...HEAD"); do
-        case "$f" in specs/*|docs/*|changes/*|.github/*|.agents/*|*.md|scripts/sdd-check.sh) continue ;; esac
+        case "$f" in specs/*|docs/*|changes/*|.github/*|.agents/*|.claude/*|*.md|scripts/sdd-check.sh) continue ;; esac
         case " $tests " in *" $f "*) continue ;; esac
         in_tp=0
         for tp in ${SDD_TEST_PATHS:-}; do case "$f" in "$tp"/*) in_tp=1 ;; esac; done
@@ -578,7 +765,18 @@ while [ $# -gt 0 ]; do
         --diff) base="${2:?--diff needs a base ref}"; shift 2 ;;
         --red-green) red_green=1; shift ;;
         --affected) shift; affected_caps "$@"; exit 0 ;;
-        *) echo "usage: sdd-check.sh [--strict] [--diff <base-ref> [--red-green]] | --affected <path>..." >&2; exit 2 ;;
+        --index) shift; show_index "$@"; exit ;;
+        --show) shift; show_reqs "$@"; exit ;;
+        --compact)
+            shift; tmp=$(mktemp -d)
+            for f in "$@"; do
+                git show "HEAD:$f" > "$tmp/old" && cp "$f" "$tmp/new" || exit 2
+                compact_check "$f" "$tmp/old" "$tmp/new"
+            done
+            rm -rf "$tmp"
+            [ "$fail" -ne 0 ] || echo "OK: every ID, status, test link, number and code value is kept."
+            exit "$fail" ;;
+        *) echo "usage: sdd-check.sh [--strict] [--diff <base-ref> [--red-green]] | --affected <path>... | --index [<word>...] | --show <ID>... | --compact <spec.md>..." >&2; exit 2 ;;
     esac
 done
 
@@ -587,6 +785,7 @@ check_paths
 check_deps
 check_decisions
 check_routing
+check_commands
 check_line_budget AGENTS.md 80 120
 check_line_budget specs/INDEX.md 100 150
 check_line_budget docs/decisions/INDEX.md 100 150

@@ -4,7 +4,7 @@ Steps 1 to 7 for Full behavior changes, and for Light changes escalated in place
 
 ## 1. Read
 
-`specs/INDEX.md`, the spec of each capability you will touch, `docs/decisions/INDEX.md`, and the neighboring code and tests. Read `docs/architecture.md` if modules or their dependencies change.
+The requirements you will touch and those they refer to (`--index`, then `--show`), `docs/decisions/INDEX.md`, and the neighboring code and tests. Writing a delta for a whole capability is the one case for reading its full spec. Read `docs/architecture.md` if modules or their dependencies change.
 
 ## 2. Propose
 
@@ -42,7 +42,7 @@ Run every command in `AGENTS.md`, including `sh scripts/sdd-check.sh`. A check y
 In the same branch as the code, after verification.
 
 1. Merge each delta (from `change.md`, or the folder's `specs/<capability>/spec.md`) into `specs/<capability>/spec.md`:
-   - **ADDED:** append the requirement. For a new capability, create the spec from `assets/spec.md` and add its row, with Code paths, to `specs/INDEX.md`.
+   - **ADDED:** append the requirement with its `Index:` line. For a new capability, create the spec from `assets/spec.md` and add its row, with Code paths, to `specs/INDEX.md`.
    - **MODIFIED:** replace the whole requirement block with the same ID.
    - **REMOVED:** delete the block.
    - Leave everything the delta does not mention untouched.

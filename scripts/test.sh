@@ -62,6 +62,8 @@ fixture() {
 
 ### R-auth-01: Login
 
+Index: sign in, session
+
 Valid users log in. See also R-auth-01.a in prose.
 
 - **R-auth-01.a** [verified] WHEN valid credentials THEN a session starts.
@@ -70,7 +72,7 @@ Valid users log in. See also R-auth-01.a in prose.
   Test: none
 EOF
     printf 'test_login_starts_session() { :; } # R-auth-01.a\n' > tests/auth_test.sh
-    git init -q -b main . && git add -A && git commit -qm base
+    git add -A && git commit -qm base
 }
 
 # --- check.sh and baseline
@@ -304,7 +306,7 @@ expect_out "uncommitted code edits" "uncommitted code with an unchanged Handoff 
 # --- v6: sdd:light bounds
 fixture light-too-big
 git checkout -qb pr
-printf -- '\n### R-auth-02: A\n\n- **R-auth-02.a** [untested: new] WHEN a THEN b.\n\n### R-auth-03: B\n\n- **R-auth-03.a** [untested: new] WHEN c THEN d.\n' >> specs/auth/spec.md
+printf -- '\n### R-auth-02: A\n\nIndex: a\n\n- **R-auth-02.a** [untested: new] WHEN a THEN b.\n\n### R-auth-03: B\n\nIndex: b\n\n- **R-auth-03.a** [untested: new] WHEN c THEN d.\n' >> specs/auth/spec.md
 git commit -qam 'sdd:light add-ab: two things'
 expect 1 "sdd:light touching two requirements fails" sh scripts/sdd-check.sh --diff main
 
@@ -339,7 +341,7 @@ rg_fixture rg-dirty "test_logout() { grep -q 'logout()' src/auth/login.sh; } # R
 echo x > untracked-change.txt && git add untracked-change.txt
 expect 1 "red-green refuses a dirty work tree" env SDD_TEST_CMD='sh {path} {name}' sh scripts/sdd-check.sh --diff main --red-green
 
-# --- v7: C-07 model routing
+# --- C-07 model routing
 R=.agents/skills/model-routing/SKILL.md
 # edit_routing <sed script>: applies it to the routing file of the current fixture.
 edit_routing() { sed "$1" "$R" > r && mv r "$R"; }
@@ -348,6 +350,9 @@ expect 0 "fresh bootstrap passes the routing check" sh scripts/sdd-check.sh --st
 fixture routing-missing
 rm "$R"
 expect 1 "missing routing file fails" sh scripts/sdd-check.sh
+fixture routing-noquota
+rm .agents/skills/model-routing/quota.sh
+expect 1 "missing quota script fails" sh scripts/sdd-check.sh
 fixture routing-undated
 edit_routing '/^Models as of:/d'
 expect 1 "routing file without 'Models as of' fails" sh scripts/sdd-check.sh
@@ -355,35 +360,176 @@ fixture routing-old
 edit_routing 's/^Models as of: .*/Models as of: 2020-01-01/'
 expect 0 "old routing date only warns" sh scripts/sdd-check.sh --strict
 expect_out "days old" "old routing date is reported" sh scripts/sdd-check.sh
-fixture routing-pool
-edit_routing '/^| OpenCode | OpenCode/d'
-expect 1 "pools table without an OpenCode row fails" sh scripts/sdd-check.sh
-fixture routing-pool-free
-edit_routing '/^| OpenCode (free) | OpenCode/d'
-expect 1 "pools table without an OpenCode (free) row fails" sh scripts/sdd-check.sh
-fixture routing-free-paid
-edit_routing 's/^\(| T7 |.*| \)`opencode\/subq-savant-1.4-free` \[low\] |$/\1`openrouter\/z-ai\/glm-5.3-flash` [low] |/'
-expect 1 "a paid ID in the OpenCode (free) column fails" sh scripts/sdd-check.sh
-expect_out "row T7, OpenCode (free) column: \`openrouter/z-ai/glm-5.3-flash\` is not a free model" "paid token in the free column is reported" sh scripts/sdd-check.sh
 fixture routing-tier
-edit_routing '/^| T7 |/d'
-expect 1 "model table without a T7 row fails" sh scripts/sdd-check.sh
+edit_routing '/^| 3\. /d'
+expect_out "no tier 3 row" "tier table without tier 3 fails" sh scripts/sdd-check.sh
 fixture routing-noid
-edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] |/| T5 | Haiku |/'
-expect 1 "model table cell without a backticked ID fails" sh scripts/sdd-check.sh
+edit_routing 's/`claude-haiku-5-5`/Haiku/'
+expect_out "no backticked model ID" "row without a model ID fails" sh scripts/sdd-check.sh
 fixture routing-header
-edit_routing 's/^| Tier | Anthropic | Antigravity | OpenCode | OpenCode (free) |$/| Tier | Claude | Gemini | Other | Free |/'
-expect 1 "missing model table header fails" sh scripts/sdd-check.sh
-fixture routing-cross
-edit_routing 's/^| T5 | `claude-haiku-5-5` \[low\] | `gemini-4-hydrogen`/| T5 | `claude-haiku-5-5` [low] | `claude-haiku-5-5`/'
-expect 1 "a Claude ID in the Antigravity column fails" sh scripts/sdd-check.sh
-expect_out "row T5, Antigravity column: \`claude-haiku-5-5\`" "cross-pool token is reported with its row" sh scripts/sdd-check.sh
+edit_routing 's/^| Tier | Effort |/| Level | Effort |/'
+expect 1 "missing tier table header fails" sh scripts/sdd-check.sh
+fixture routing-family
+edit_routing 's/`claude-haiku-5-5`/`openrouter\/z-ai\/glm-5.3-flash`/'
+expect_out "Other families are not routed" "a model outside Claude and Gemini fails" sh scripts/sdd-check.sh
+fixture routing-twice
+edit_routing 's/`claude-haiku-5-5`/`claude-haiku-5-5` or `gemini-4-hydrogen`/'
+expect_out "A model belongs to one tier" "a model in two tiers fails" sh scripts/sdd-check.sh
 fixture routing-orch
-edit_routing 's/`gemini-4-neon` \[high\] |/`gemini-pro-orchestrator-ARGON` [high] |/'
+edit_routing 's/`gemini-4-hydrogen`/`gemini-pro-orchestrator-ARGON`/'
 expect 1 "an Orchestrator or Argon ID fails" sh scripts/sdd-check.sh
 fixture routing-agents
 grep -vF "$R" AGENTS.md > a && mv a AGENTS.md
 expect 1 "AGENTS.md without the routing path fails" sh scripts/sdd-check.sh
+
+# --- quota.sh, with stub claude and agy commands
+Q="$root/assets/project/.agents/skills/model-routing/quota.sh"
+mkdir -p "$work/bin"
+# quota <claude session % used> <claude week % used> <gemini weekly % left> <gemini 5h % left>
+quota() {
+    printf '#!/bin/sh\necho "Current session: %s%% used · 3h of 5h · resets 5pm"\necho "Current week (all models): %s%% used · day 6 of 7 · resets Dec 15"\n' "$1" "$2" > "$work/bin/claude"
+    printf '#!/bin/sh\nprintf "Gemini Models\\tWeekly Limit Remaining\\t%s%%%%\\tW\\nGemini Models\\tFive Hour Limit Remaining\\t%s%%%%\\tH\\nClaude and GPT models\\tWeekly Limit Remaining\\t1%%%%\\t\\n"\n' "$3" "$4" > "$work/bin/agy"
+    chmod +x "$work/bin/claude" "$work/bin/agy"
+}
+qpath="$work/bin:$PATH"
+quota 20 14 99 99
+expect_out "use: gemini" "the family with more quota wins" env PATH="$qpath" sh "$Q"
+expect_out "use: claude" "only the named family is considered" env PATH="$qpath" sh "$Q" claude
+expect_out "claude: 80% left, resets 5pm" "the lower window is the score" env PATH="$qpath" sh "$Q"
+quota 20 14 99 10
+expect_out "use: claude" "a family under 15% in one window is never picked" env PATH="$qpath" sh "$Q"
+quota 20 0 80 90
+expect_out "use: claude" "Claude wins a tie" env PATH="$qpath" sh "$Q"
+quota 86 0 14 90
+expect 3 "both families too low stops" env PATH="$qpath" sh "$Q"
+quota 85 0 14 90
+expect_out "use: claude" "exactly 15% left is still allowed" env PATH="$qpath" sh "$Q"
+echo 'exit 1' > "$work/bin/agy"
+expect_out "use: claude" "an unreadable family is not picked" env PATH="$qpath" sh "$Q"
+expect 4 "no readable family asks the user" env PATH="$qpath" sh "$Q" gemini
+
+# --- spec index and lookup
+fixture index
+expect_out "session -> R-auth-01" "--index lists index terms" sh scripts/sdd-check.sh --index
+expect_out "sign in -> R-auth-01" "--index looks a word up, ignoring case" sh scripts/sdd-check.sh --index SIGN
+expect_out "[capability] auth - Login -> specs/auth/spec.md" "--index finds capabilities by summary" sh scripts/sdd-check.sh --index login
+expect 1 "--index without a match fails" sh scripts/sdd-check.sh --index nothing-here
+printf '\n### R-auth-02: Logout\n\nIndex: Session, sign out\n\nEnds what R-auth-01 starts.\n\n- **R-auth-02.a** [untested: new] WHEN x THEN y.\n' >> specs/auth/spec.md
+expect_out "R-auth-01, R-auth-02" "one term points to every requirement" sh scripts/sdd-check.sh --index session
+expect_out "Refers to: R-auth-01" "--show lists the IDs a requirement refers to" sh scripts/sdd-check.sh --show R-auth-02.a
+out=$(sh scripts/sdd-check.sh --show R-auth-02)
+case "$out" in *"valid credentials"*) failed=$((failed + 1)); echo "not ok - --show prints only the requirement asked for" ;; *) passed=$((passed + 1)) ;; esac
+expect 1 "--show of an unknown ID fails" sh scripts/sdd-check.sh --show R-auth-99
+
+# --- index terms are required for new or reworded requirements only
+fixture index-old
+sed '/^Index:/d' specs/auth/spec.md > s && mv s specs/auth/spec.md && git commit -qam 'old spec'
+expect_out "without an 'Index: <terms>' line: R-auth-01" "an old requirement without index terms warns" sh scripts/sdd-check.sh --strict
+git checkout -qb pr
+sed 's/\[untested: needs clock control\]/[untested: needs a clock]/' specs/auth/spec.md > s && mv s specs/auth/spec.md && git commit -qam status
+expect 0 "a status edit does not require index terms" sh scripts/sdd-check.sh --diff main
+sed 's/WHEN idle 30 min/WHEN idle 15 min/' specs/auth/spec.md > s && mv s specs/auth/spec.md && git commit -qam reword
+expect 1 "a reworded requirement requires index terms" sh scripts/sdd-check.sh --diff main
+
+# --- size warnings
+fixture big-spec
+i=0; while [ $i -lt 110 ]; do echo "A long sentence about the login."; i=$((i + 1)); done >> specs/auth/spec.md
+expect_out "suggest /compact-spec to the user: R-auth-01" "a requirement over 3 KB suggests compaction" sh scripts/sdd-check.sh --strict
+expect 0 "size never fails the check" sh scripts/sdd-check.sh --strict
+
+# --- spec reuse: new capabilities
+# new_cap <fixture> <capability> <commit message>
+new_cap() {
+    fixture "$1"
+    git checkout -qb pr
+    mkdir -p "specs/$2"
+    printf '# Capability: x\n\n### R-x-01: X\n\nIndex: x\n\n- **R-x-01.a** [untested: new] WHEN x THEN y.\n' > "specs/$2/spec.md"
+    echo "| \`$2\` | \`specs/$2/spec.md\` | \`src/auth/\` | X |" >> specs/INDEX.md
+    git add -A && git commit -qm "$3"
+}
+new_cap cap-silent billing "add billing"
+expect 1 "a new capability without a reason fails" sh scripts/sdd-check.sh --diff main
+new_cap cap-noruled billing 'New capability: `billing` - invoices'
+expect 1 "a new capability without the ruled-out list fails" sh scripts/sdd-check.sh --diff main
+new_cap cap-reason billing 'New capability: `billing` - invoices; ruled out: `auth`'
+expect 0 "a new capability with a reason passes" sh scripts/sdd-check.sh --diff main
+new_cap cap-number 019-billing 'New capability: `019-billing` - invoices; ruled out: `auth`'
+expect_out "named like a ticket" "a numbered capability fails even with a reason" sh scripts/sdd-check.sh --diff main
+fixture cap-mapped
+echo '| `billing` | not yet written | `src/auth/` | Invoices |' >> specs/INDEX.md && git commit -qam map
+git checkout -qb pr && mkdir -p specs/billing
+printf '# Capability: billing\n\n### R-billing-01: X\n\nIndex: x\n\n- **R-billing-01.a** [untested: new] WHEN x THEN y.\n' > specs/billing/spec.md
+git add -A && git commit -qm "first spec"
+expect 0 "the first spec of an already mapped capability passes" sh scripts/sdd-check.sh --diff main
+
+# --- sdd:compact commits
+# compact <fixture> <sed script>: applies it to the spec in an uncommitted work tree on branch pr.
+compact() { fixture "$1"; git checkout -qb pr; sed "$2" specs/auth/spec.md > s && mv s specs/auth/spec.md; }
+compact compact-ok 's/Valid users log in. See also/See/'
+expect 0 "--compact accepts shorter wording" sh scripts/sdd-check.sh --compact specs/auth/spec.md
+git commit -qam 'sdd:compact auth: shorter'
+out=$(sh scripts/sdd-check.sh --strict --diff main 2>&1) && rc=0 || rc=1
+case "$rc$out" in 1*|*'direct spec edit'*) failed=$((failed + 1)); echo "not ok - a compaction PR passes without a spec-edit warning"; echo "$out" ;; *) passed=$((passed + 1)) ;; esac
+compact compact-number 's/idle 30 min/idle/'
+expect_out "FACT	30" "--compact reports a lost number" sh scripts/sdd-check.sh --compact specs/auth/spec.md
+git commit -qam 'sdd:compact auth: shorter'
+expect 1 "a compaction that loses a number fails in CI" sh scripts/sdd-check.sh --diff main
+compact compact-status 's/\[untested: needs clock control\]/[verified]/'
+expect 1 "a compaction may not change a status" sh scripts/sdd-check.sh --compact specs/auth/spec.md
+compact compact-code 's/Valid users log in. See also/See/'
+echo '# x' >> src/auth/login.sh && git commit -qam 'sdd:compact auth: shorter'
+expect_out "changes src/auth/login.sh" "a compaction commit with code fails" sh scripts/sdd-check.sh --diff main
+compact compact-license 's/WHEN idle 30 min THEN the session ends/WHEN idle 30 min THEN it ends/'
+git commit -qam 'sdd:compact auth: shorter'
+printf '@Disabled\nvoid t() {}\n' > tests/T.java && git add -A && git commit -qm skip
+expect 1 "a compaction does not license a test skip" sh scripts/sdd-check.sh --diff main
+
+# --- bootstrap: empty repository
+d="$work/empty" && mkdir -p "$d" && cd "$d"
+sh "$root/scripts/bootstrap.sh" --dry-run . >/dev/null
+if [ -z "$(ls -A)" ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - --dry-run writes nothing"; fi
+sh "$root/scripts/bootstrap.sh" --set PROJECT_NAME=demo --set PROJECT_PURPOSE=Demo. . >/dev/null
+expect 0 "an empty repository needs only a name and a purpose" sh "$root/scripts/check.sh" .
+expect_out "Test: not set" "a command that was not given reads 'not set'" cat AGENTS.md
+expect 1 "CI holds no placeholder or TODO line" grep -E '\{\{[A-Z_]+\}\}|TODO-CLARIFY|^ +not set' .github/workflows/sdd-check.yml
+expect_out "refs/heads/main" "bootstrap creates a repository on main" git symbolic-ref HEAD
+expect 128 "bootstrap commits nothing" git rev-parse --verify HEAD
+if sh scripts/sdd-check.sh | grep -q "not set"; then failed=$((failed + 1)); echo "not ok - no command reminder without code"; else passed=$((passed + 1)); fi
+echo x > main.py
+expect_out "commands 'not set'" "code without commands is reported" sh scripts/sdd-check.sh
+
+# --- bootstrap: redirects
+d="$work/redirect" && mkdir -p "$d" && cd "$d"
+echo 'Rules are described in AGENTS.md too.' > CLAUDE.md
+echo 'See @AGENTS.md for rules.' > GEMINI.md
+sh "$root/scripts/bootstrap.sh" . >/dev/null
+expect 0 "a CLAUDE.md that only mentions AGENTS.md gets the redirect" grep -qx '@AGENTS.md' CLAUDE.md
+expect 1 "a GEMINI.md that already imports AGENTS.md is left alone" grep -qx '@AGENTS.md' GEMINI.md
+d="$work/symlink" && mkdir -p "$d" && cd "$d"
+echo '# Ours' > AGENTS.md && ln -s AGENTS.md CLAUDE.md
+sh "$root/scripts/bootstrap.sh" . >/dev/null
+expect 1 "a CLAUDE.md symlinked to AGENTS.md is not appended to" grep -qx '@AGENTS.md' AGENTS.md
+
+# --- bootstrap: --refresh
+fixture refresh
+echo '# old' > scripts/sdd-check.sh
+echo 'Our constitution.' > docs/constitution.md
+awk '/sdd:begin/ { print; print "OLD BLOCK"; skip = 1 } /sdd:end/ { skip = 0 } !skip' AGENTS.md > a && mv a AGENTS.md
+echo 'Our own rule.' >> AGENTS.md
+echo '# our CI edit' >> .github/workflows/sdd-check.yml
+expect 1 "--refresh refuses a dirty work tree" sh "$root/scripts/bootstrap.sh" --refresh .
+git commit -qam old
+cp specs/auth/spec.md "$work/spec.before"
+expect_out "# our CI edit" "--refresh shows the CI difference" sh "$root/scripts/bootstrap.sh" --refresh .
+expect 0 "--refresh replaces the skill's scripts" cmp scripts/sdd-check.sh "$root/assets/project/scripts/sdd-check.sh"
+expect 1 "--refresh replaces the SDD block" grep -q 'OLD BLOCK' AGENTS.md
+expect 0 "--refresh keeps text outside the block" grep -q 'Our own rule.' AGENTS.md
+expect 0 "--refresh keeps the constitution" grep -q 'Our constitution.' docs/constitution.md
+expect 0 "--refresh keeps CI edits" grep -q '# our CI edit' .github/workflows/sdd-check.yml
+expect 0 "--refresh keeps specs" cmp specs/auth/spec.md "$work/spec.before"
+git add -A && git commit -qm refreshed
+sh "$root/scripts/bootstrap.sh" --refresh . >/dev/null
+if [ -z "$(git status --porcelain)" ]; then passed=$((passed + 1)); else failed=$((failed + 1)); echo "not ok - a second --refresh changes nothing"; fi
 
 echo "passed: $passed, failed: $failed"
 [ "$failed" -eq 0 ]

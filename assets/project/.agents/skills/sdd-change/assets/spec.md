@@ -1,6 +1,6 @@
 # Capability: <capability>
 
-> Current behavior. Changed only by archiving a change. Do not edit directly.
+> Current behavior. Changed only by archiving a change or by `/compact-spec`.
 
 ## Purpose
 
@@ -9,6 +9,8 @@
 ## Requirements
 
 ### R-<capability>-01: <short name>
+
+Index: <term>, <term>
 
 <One statement, observable from outside: condition, behavior, result. No implementation detail.>
 

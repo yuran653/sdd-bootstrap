@@ -33,6 +33,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
           ghcr.io/gitleaks/gitleaks:v8.18.4 detect --source=/repo --redact --no-banner
 
+      # One line per command in AGENTS.md; add each here when it stops being "not set".
       - name: Build, lint, type-check, and test
         run: |
           echo "Project checks"

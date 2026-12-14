@@ -45,6 +45,7 @@ project-checks:
   variables:
     GIT_DEPTH: "0"
     SDD_TEST_CMD: "{{CMD_TEST_ONE}}"
+  # One line per command in AGENTS.md; add each here when it stops being "not set".
   script:
     - echo "Project checks"
     - {{CMD_BUILD}}

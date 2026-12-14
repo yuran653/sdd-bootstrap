@@ -14,6 +14,8 @@
 |---|---|---|
 | <capability> | <new / existing> | `specs/<capability>/spec.md` |
 
+For a new capability only: New capability: `<capability>` - <reason>; ruled out: <capabilities considered>
+
 ## Out of scope
 
 - <What this change deliberately does not do.>

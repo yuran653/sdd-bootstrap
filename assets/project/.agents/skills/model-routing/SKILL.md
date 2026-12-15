@@ -7,7 +7,7 @@ description: Picks the Claude or Gemini model, effort and brief for a sub-agent.
 
 Models as of: 2026-12-14
 
-For the main session only, on a Claude or Gemini model; Sonnet is the intended orchestrator. An Orchestrator-mode session, or a Claude model inside Antigravity, is unsupported: report it and do not delegate.
+For the main session only, on a Claude or Gemini model; Sonnet is the intended orchestrator. An Orchestrator-mode session, or an orchestrator session that is itself a Claude model inside Antigravity, is unsupported: report it and do not delegate. Sub-agents may run Claude models in Antigravity (family `agy-claude`).
 
 Delegate without asking. Do it inline only when it is a single quick command or read.
 
@@ -27,13 +27,13 @@ Take the first row that fits. Security and money are always tier 1 high, even in
 
 Before each delegation, or once per batch of parallel ones, run `sh .agents/skills/model-routing/quota.sh` and obey its last line:
 
-- `use: <family>`: take that family's model from the row.
+- `use: <family>`: take that family's model from the row. `agy-claude` takes the `claude-*` model, run through `delegate_task`.
 - `stop: ...`: delegate nothing. Report the reset time.
 - `ask: ...`: ask the user which family to use.
 
-Tier 3 has only Claude: run `quota.sh claude`. Without T3's `delegate_task` tool only your own family is reachable: run `quota.sh <your family>`, and in a Gemini session do tier 3 work inline.
+Tier 3 has only direct Claude (no Haiku in Antigravity): run `quota.sh claude`. Without T3's `delegate_task` tool only your own family is reachable (`agy-claude` is not): run `quota.sh <your family>`, and in a Gemini session do tier 3 work inline.
 
-Start your own family with the native sub-agent tool (model and effort), the other with `delegate_task`: provider `claudeAgent` or `antigravity`, effort as the model's option.
+Start your own family with the native sub-agent tool (model and effort), the others with `delegate_task`: provider `claudeAgent` (`claude`) or `antigravity` (`gemini`, `agy-claude`), effort as the model's option (`thought_level` for Antigravity).
 
 ## 3. Write the brief
 

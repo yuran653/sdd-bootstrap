@@ -385,10 +385,10 @@ expect 1 "AGENTS.md without the routing path fails" sh scripts/sdd-check.sh
 # --- quota.sh, with stub claude and agy commands
 Q="$root/assets/project/.agents/skills/model-routing/quota.sh"
 mkdir -p "$work/bin"
-# quota <claude session % used> <claude week % used> <gemini weekly % left> <gemini 5h % left>
+# quota <claude session % used> <claude week % used> <gemini weekly % left> <gemini 5h % left> [agy-claude % left, default 1]
 quota() {
     printf '#!/bin/sh\necho "Current session: %s%% used · 3h of 5h · resets 5pm"\necho "Current week (all models): %s%% used · day 6 of 7 · resets Dec 15"\n' "$1" "$2" > "$work/bin/claude"
-    printf '#!/bin/sh\nprintf "Gemini Models\\tWeekly Limit Remaining\\t%s%%%%\\tW\\nGemini Models\\tFive Hour Limit Remaining\\t%s%%%%\\tH\\nClaude and GPT models\\tWeekly Limit Remaining\\t1%%%%\\t\\n"\n' "$3" "$4" > "$work/bin/agy"
+    printf '#!/bin/sh\nprintf "Gemini Models\\tWeekly Limit Remaining\\t%s%%%%\\tW\\nGemini Models\\tFive Hour Limit Remaining\\t%s%%%%\\tH\\nClaude and GPT models\\tWeekly Limit Remaining\\t%s%%%%\\t\\nClaude and GPT models\\tFive Hour Limit Remaining\\t%s%%%%\\t\\n"\n' "$3" "$4" "${5:-1}" "${5:-1}" > "$work/bin/agy"
     chmod +x "$work/bin/claude" "$work/bin/agy"
 }
 qpath="$work/bin:$PATH"
@@ -404,6 +404,12 @@ quota 86 0 14 90
 expect 3 "both families too low stops" env PATH="$qpath" sh "$Q"
 quota 85 0 14 90
 expect_out "use: claude" "exactly 15% left is still allowed" env PATH="$qpath" sh "$Q"
+quota 20 0 80 90 95
+expect_out "use: agy-claude" "Claude through Antigravity can win" env PATH="$qpath" sh "$Q"
+quota 20 0 80 90 80
+expect_out "use: claude" "claude beats agy-claude on a tie" env PATH="$qpath" sh "$Q"
+quota 20 0 90 90 90
+expect_out "use: agy-claude" "agy-claude beats gemini on a tie" env PATH="$qpath" sh "$Q" agy-claude gemini
 echo 'exit 1' > "$work/bin/agy"
 expect_out "use: claude" "an unreadable family is not picked" env PATH="$qpath" sh "$Q"
 expect 4 "no readable family asks the user" env PATH="$qpath" sh "$Q" gemini

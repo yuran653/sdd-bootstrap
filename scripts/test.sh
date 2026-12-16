@@ -409,7 +409,9 @@ expect_out "use: agy-claude" "Claude through Antigravity can win" env PATH="$qpa
 quota 20 0 80 90 80
 expect_out "use: claude" "claude beats agy-claude on a tie" env PATH="$qpath" sh "$Q"
 quota 20 0 90 90 90
-expect_out "use: agy-claude" "agy-claude beats gemini on a tie" env PATH="$qpath" sh "$Q" agy-claude gemini
+quota 40 0 80 80 80
+expect_out "use: gemini" "gemini beats agy-claude on a tie" env PATH="$qpath" sh "$Q"
+quota 20 0 90 90 90
 echo 'exit 1' > "$work/bin/agy"
 expect_out "use: claude" "an unreadable family is not picked" env PATH="$qpath" sh "$Q"
 expect 4 "no readable family asks the user" env PATH="$qpath" sh "$Q" gemini

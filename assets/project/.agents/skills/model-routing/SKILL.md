@@ -5,9 +5,9 @@ description: Picks the Claude or Gemini model, effort and brief for a sub-agent.
 
 # Model routing
 
-Models as of: 2026-12-14
+Models as of: 2026-12-16
 
-For the main session only, on a Claude or Gemini model; Sonnet is the intended orchestrator. An Orchestrator-mode session, or an orchestrator session that is itself a Claude model inside Antigravity, is unsupported: report it and do not delegate. Sub-agents may run Claude models in Antigravity (family `agy-claude`).
+For the main session only, on a Claude or Gemini model; Sonnet is the intended orchestrator. An Orchestrator-mode session, or an orchestrator session that is itself a Claude model inside Antigravity, is unsupported: report it and do not delegate. Sub-agents may run Claude models in Antigravity (family `agy-claude`), but never Opus.
 
 Delegate without asking. Do it inline only when it is a single quick command or read.
 
@@ -25,7 +25,7 @@ Take the first row that fits. Security and money are always tier 1 high, even in
 
 ## 2. Pick the family by quota
 
-Before each delegation, or once per batch of parallel ones, run `sh .agents/skills/model-routing/quota.sh` and obey its last line:
+Before each delegation, or once per batch of parallel ones, run `sh .agents/skills/model-routing/quota.sh` and obey its last line. For tier 1 run `quota.sh claude gemini` instead: Opus is not used through Antigravity.
 
 - `use: <family>`: take that family's model from the row. `agy-claude` takes the `claude-*` model, run through `delegate_task`.
 - `stop: ...`: delegate nothing. Report the reset time.

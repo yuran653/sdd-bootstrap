@@ -2,15 +2,15 @@
 # Picks the model family with more subscription quota left, for .agents/skills/model-routing/SKILL.md.
 # Families: claude (own subscription), gemini and agy-claude (Antigravity's "Gemini Models" and
 # "Claude and GPT models" groups). A family's score is the lowest percentage left over its 5-hour and weekly limits. The higher score
-# wins, a tie goes in the order claude, agy-claude, gemini, and a family below SDD_QUOTA_MIN (default 15) or unreadable is never picked.
-# Usage: sh quota.sh [claude|gemini|agy-claude]...   (default: all three)
+# wins, a tie goes in the order claude, gemini, agy-claude, and a family below SDD_QUOTA_MIN (default 15) or unreadable is never picked.
+# Usage: sh quota.sh [claude|gemini|agy-claude]...   (default: all three; tier 1 passes "claude gemini" because Opus is not used through Antigravity)
 # Last line: "use: <family>" (exit 0), "stop: ..." (exit 3: every readable family is
 # too low), "ask: ..." (exit 4: no family could be read).
 
 set -eu
 
 min=${SDD_QUOTA_MIN:-15}
-[ $# -gt 0 ] || set -- claude agy-claude gemini
+[ $# -gt 0 ] || set -- claude gemini agy-claude
 # Neither command needs the repository; running elsewhere keeps its hooks and settings out.
 cd "${TMPDIR:-/tmp}"
 

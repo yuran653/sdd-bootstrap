@@ -47,7 +47,7 @@ A command you leave out reads `not set` and is kept out of CI, so CI passes from
 | `scripts/sdd-check.sh` | Finds specs (`--index`, `--show`, `--affected`) and checks integrity: criterion statuses and test links, index terms, spec size, dated drift, budgets, module dependencies, decision records, model routing. `--diff` for PR guards; `--red-green` proves new tests fail without the change; `--compact` proves a compaction kept every ID, status, test link and number |
 | `scripts/protect-branch.sh` | One-time GitHub branch protection (C-02), run by an admin |
 | `.github/workflows/sdd-check.yml` or `.gitlab-ci.yml` | CI: `sdd-check.sh --strict --diff` on PRs, a gitleaks history scan, the project's commands, then red-green |
-| `.agents/skills/model-routing/` | Sub-agent routing (C-07): three tiers over Claude and Gemini models (Claude also through Antigravity), the family chosen by remaining quota, a six-item brief, and a stop on limits. OpenCode sessions do not use it |
+| `.agents/skills/model-routing/` | Sub-agent routing (C-07): three tiers over Claude and Gemini models (Claude also through Antigravity, never Opus), the family chosen by remaining quota, a six-item brief, and a stop on limits. OpenCode sessions do not use it |
 | `.agents/skills/compact-spec/` | `/compact-spec <capability>`: shortens a spec without losing meaning. `.claude/skills/compact-spec/` makes the command visible in Claude Code |
 | `.agents/skills/sdd-change/` | Router with bug/refactor paths and test rules (`SKILL.md`); requirement and decision rules (`authoring.md`); Full cycle (`cycle.md`); templates (Light steps live in `assets/change.md`) |
 

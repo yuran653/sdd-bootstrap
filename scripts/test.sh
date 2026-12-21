@@ -373,10 +373,10 @@ fixture routing-family
 edit_routing 's/`claude-haiku-5-5`/`openrouter\/z-ai\/glm-5.3-flash`/'
 expect_out "Other families are not routed" "a model outside Claude and Gemini fails" sh scripts/sdd-check.sh
 fixture routing-twice
-edit_routing 's/`claude-haiku-5-5`/`claude-haiku-5-5` or `gemini-4-hydrogen`/'
+edit_routing 's/`claude-haiku-5-5`/`claude-haiku-5-5` or `gemini-helium`/'
 expect_out "A model belongs to one tier" "a model in two tiers fails" sh scripts/sdd-check.sh
 fixture routing-orch
-edit_routing 's/`gemini-4-hydrogen`/`gemini-pro-orchestrator-ARGON`/'
+edit_routing 's/`gemini-helium`/`gemini-pro-orchestrator-ARGON`/'
 expect 1 "an Orchestrator or Argon ID fails" sh scripts/sdd-check.sh
 fixture routing-agents
 grep -vF "$R" AGENTS.md > a && mv a AGENTS.md

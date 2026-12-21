@@ -5,7 +5,7 @@ description: Picks the Claude or Gemini model, effort and brief for a sub-agent.
 
 # Model routing
 
-Models as of: 2026-12-16
+Models as of: 2026-12-21
 
 For the main session only, on a Claude or Gemini model; Sonnet is the intended orchestrator. An Orchestrator-mode session, or an orchestrator session that is itself a Claude model inside Antigravity, is unsupported: report it and do not delegate. Sub-agents may run Claude models in Antigravity (family `agy-claude`), but never Opus.
 
@@ -20,7 +20,7 @@ Take the first row that fits. Security and money are always tier 1 high, even in
 | 1. High stakes | high | Specs, design, security, money, data migrations, hard bugs | `claude-opus-5-5` or `gemini-4-neon` |
 | 1. High stakes | medium | Code review, refactor plans, production CI, complex logic with a clear spec | `claude-opus-5-5` or `gemini-4-neon` |
 | 1. High stakes | low | Review of a small diff, recording a decision already made, checking a compacted spec | `claude-opus-5-5` or `gemini-4-neon` |
-| 2. Everyday | medium | Features, refactor edits, tests for spec criteria, reading large logs or many files | `claude-sonnet-5-5` or `gemini-4-hydrogen` |
+| 2. Everyday | medium | Features, refactor edits, tests for spec criteria, reading large logs or many files | `claude-sonnet-5-5` or `gemini-helium` |
 | 3. Mechanical | low | Small edits, mechanical tests, docs, changelogs, commit messages | `claude-haiku-5-5` |
 
 ## 2. Pick the family by quota

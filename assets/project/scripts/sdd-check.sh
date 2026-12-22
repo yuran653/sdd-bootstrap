@@ -460,7 +460,7 @@ check_routing() {
         [ "$age" -le "$max" ] || warn "C-07: $r models are $age days old (as of $as_of, limit $max). Check the current catalog, then update the table and the date."
     fi
     problems=$(awk -F'|' '
-        $0 == "| Tier | Effort | Work | Models |" { t = 1; seen = 1; next }
+        $0 == "| Tier | Effort | Work | Models | Quota command |" { t = 1; seen = 1; next }
         !/^\|/ { t = 0; next }
         !t || /^\|[-:| ]+$/ { next }
         {
@@ -478,8 +478,8 @@ check_routing() {
             if (n == 0) print "tier " tier " has a row with no backticked model ID. Add one."
         }
         END {
-            if (!seen) { print "the tier table (header \"| Tier | Effort | Work | Models |\") is missing. Restore it."; exit }
-            for (i = 1; i <= 3; i++) if (!(i in tiers)) print "the tier table has no tier " i " row. Restore it."
+            if (!seen) { print "the tier table (header \"| Tier | Effort | Work | Models | Quota command |\") is missing. Restore it."; exit }
+            for (i = 1; i <= 4; i++) if (!(i in tiers)) print "the tier table has no tier " i " row. Restore it."
         }' "$r")
     [ -n "$problems" ] || return 0
     while IFS= read -r line; do err "C-07: $r: $line"; done <<EOF

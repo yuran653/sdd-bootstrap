@@ -1,16 +1,15 @@
 #!/bin/sh
 # Picks the model family with more subscription quota left, for .agents/skills/model-routing/SKILL.md.
-# Families: claude (own subscription), gemini and agy-claude (Antigravity's "Gemini Models" and
-# "Claude and GPT models" groups). A family's score is the lowest percentage left over its 5-hour and weekly limits. The higher score
-# wins, a tie goes in the order claude, gemini, agy-claude, and a family below SDD_QUOTA_MIN (default 15) or unreadable is never picked.
-# Usage: sh quota.sh [claude|gemini|agy-claude]...   (default: all three; tier 1 passes "claude gemini" because Opus is not used through Antigravity)
+# Families: claude (own subscription) and gemini (Antigravity's "Gemini Models" group). A family's score is the lowest percentage left over its 5-hour and weekly limits. The higher score
+# wins, a tie goes to the one named first, and a family below SDD_QUOTA_MIN (default 15) or unreadable is never picked.
+# Usage: sh quota.sh [claude|gemini]...   (default: both)
 # Last line: "use: <family>" (exit 0), "stop: ..." (exit 3: every readable family is
 # too low), "ask: ..." (exit 4: no family could be read).
 
 set -eu
 
 min=${SDD_QUOTA_MIN:-15}
-[ $# -gt 0 ] || set -- claude gemini agy-claude
+[ $# -gt 0 ] || set -- claude gemini
 # Neither command needs the repository; running elsewhere keeps its hooks and settings out.
 cd "${TMPDIR:-/tmp}"
 
@@ -22,17 +21,15 @@ claude_windows() {
         | awk -F'\t' '{ print 100 - $1 "\t" $2 }'
 }
 # agy usage rows: group, window name, "NN%", reset time.
-agy_windows() {
+gemini_windows() {
     agy usage </dev/null 2>/dev/null \
-        | awk -F'\t' -v g="$1" '$1 == g && $3 ~ /^[0-9.]+%$/ { print int($3) "\t" $4 }'
+        | awk -F'\t' '$1 == "Gemini Models" && $3 ~ /^[0-9.]+%$/ { print int($3) "\t" $4 }'
 }
-gemini_windows() { agy_windows "Gemini Models"; }
-agy_claude_windows() { agy_windows "Claude and GPT models"; }
 
 best="" best_left=-1 readable=0 low=""
 for family in "$@"; do
-    case "$family" in claude|gemini|agy-claude) ;; *) echo "usage: quota.sh [claude|gemini|agy-claude]..." >&2; exit 2 ;; esac
-    windows=$("$(printf %s "$family" | tr - _)_windows" || true)
+    case "$family" in claude|gemini) ;; *) echo "usage: quota.sh [claude|gemini]..." >&2; exit 2 ;; esac
+    windows=$("${family}_windows" || true)
     if [ "$(printf '%s\n' "$windows" | grep -c .)" -lt 2 ]; then
         echo "$family: usage could not be read"
         continue

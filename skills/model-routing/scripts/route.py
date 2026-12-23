@@ -49,7 +49,8 @@ def parse_agy(out):
         for bucket in group["buckets"]:
             pool = {"gemini": "gemini", "3p": "agy-claude"}.get(bucket["id"].split("-")[0])
             if pool:
-                left[pool] = min(left.get(pool, 100), int(bucket["remaining_fraction"] * 100))
+                # an empty bucket may come without its number, so a missing one counts as 0
+                left[pool] = min(left.get(pool, 100), int((bucket.get("remaining_fraction") or 0) * 100))
     return left
 
 
@@ -115,7 +116,7 @@ def table():
 def is_sensitive(files):
     """True when a file, or anything inside a folder or glob, is on the Sensitive paths line."""
     sensitive = check.setting("Sensitive paths")
-    inside = [f for f in check.git("ls-files").splitlines() if check.matches(f, files)]
+    inside = [f for f in check.git("ls-files", "--cached", "--others", "--exclude-standard").splitlines() if check.matches(f, files)]
     return any(check.matches(f, sensitive) for f in files + inside) or any(check.matches(s, files) for s in sensitive)
 
 
@@ -128,9 +129,9 @@ def choose(work, size, sensitive, runs, author=None, skip=(), again=False):
     rows = {k: [c for c in v if c[1] not in skip and short(c[1]) not in skip] for k, v in table().items()}
     coding = [r for r in runs if r[1] in LADDER + ["sensitive"]]
     if work == "review":
-        author = author or (family(coding[-1][2]) if coding else None)
+        author = author or (family(coding[-1][2]) if coding and coding[-1][3] != "fail" else None)
         if not author:
-            check.die("No run names who wrote the code: add --author claude|gemini|deepseek.")
+            check.die("No run since the last failure names who wrote the code: add --author claude|gemini|deepseek.")
         row = "review-light" if size == "light" and not sensitive else "review-full"
         return row, [c for c in rows[row] if family(c[1]) != author]
     failed = [r[2] for r in coding if r[3].startswith("fail")]
@@ -141,7 +142,9 @@ def choose(work, size, sensitive, runs, author=None, skip=(), again=False):
         work = LADDER[min(step + len(failed), 2)]
     if sensitive and work != "tests":
         return "sensitive", rows["sensitive"]
-    return work, [c for c in rows[work] if short(c[1]) not in failed]
+    if work not in LADDER:
+        return work, rows[work]
+    return work, [c for c in rows[work] if short(c[1]) not in failed] or (rows[work] if again else [])
 
 
 def pick(candidates, left):
@@ -172,7 +175,7 @@ def route(a):
         problem = check.approval_problem(text)
         if problem:
             check.die("%s %s." % (path, problem))
-        files = files + re.findall(r"`([^`]+)`", check.field(text, "Files"))
+        files = files + check.quoted(check.field(text, "Files"))
     elif a.work != "mechanical":
         check.die("%s needs --change NAME." % a.work)
     sensitive = is_sensitive(files)
@@ -203,7 +206,7 @@ def result(name, verdict):
     path, text = check.load_change(name)
     if verdict == "pass" and [r[1::2] for r in check.runs(text)][-1:] != [("review", "pending")]:
         check.die("Code passes only through its review: route.py review --change %s." % name)
-    text, n = re.subn(r"\|\s*pending\s*\|$", "| %s |" % verdict, text, flags=re.M)
+    text, n = check.settle(text, verdict)
     if not n:
         check.die("%s has no pending run." % path)
     path.write_text(text)

@@ -169,7 +169,11 @@ class Sdd(unittest.TestCase):
 
     def test_a_whole_change_passes(self):
         self.start_change()
+        self.edit("changes/semicolon.md", "## Design\n", "## Design\n\n| new | pending |\n")
+        self.write("changes/shot.png", "")
+        (self.dir / "changes/shot.png").write_bytes(b"\x89PNG")
         self.finish_change()
+        self.assertIn("| new | pending |", self.read("changes/semicolon.md"))
         self.assertIn("0 errors, 0 warnings", self.py(CHECK))
         self.assertIn("0 errors, 0 warnings", self.py(CHECK, "--ci"))
         self.sh("git switch -q main && git merge -q --no-ff -m merge change/semicolon")
@@ -189,10 +193,15 @@ class Sdd(unittest.TestCase):
         self.write("specs/export.md", SPEC.replace("R-export-01", "R-export-tax-01"))
         self.assertIn("must be named R-export-NN", self.py(CHECK, code=1))
 
+    def test_a_criterion_cannot_borrow_the_test_of_the_next_one(self):
+        self.edit("specs/export.md", "- **R-export-01.a**", "- **R-export-01.b** [verified] WHEN nothing THEN nothing.\n- **R-export-01.a**")
+        self.commit("no test")
+        self.assertIn("R-export-01.b is verified, but its test '' does not exist", self.py(CHECK, code=1))
+
     def test_criteria_may_wrap_and_test_names_may_hold_commas(self):
-        self.write("tests/a.test.ts", "test('uses commas, not tabs')")
+        self.write("tests/a.test.ts", "test('[csv] uses commas, not tabs')")
         self.edit("specs/export.md", "THEN values", "THEN\n  values")
-        self.edit("specs/export.md", "Test: tests", "Test: `tests/a.test.ts::uses commas, not tabs`, tests")
+        self.edit("specs/export.md", "Test: tests", "Test: `tests/a.test.ts::[csv] uses commas, not tabs`, tests")
         self.write("specs/mockup.png", "")
         (self.dir / "specs/mockup.png").write_bytes(b"\x89PNG")
         self.commit("other tests")
@@ -230,10 +239,11 @@ class Sdd(unittest.TestCase):
         self.assertIn("prove nothing", self.py(CHECK, "lock", "semicolon", code=1))
 
     def test_lock_refuses_test_runs_that_leave_files(self):
-        self.edit("AGENTS.md", "-q tests`", "-q tests; echo x > tests/report; false`")
+        self.edit("AGENTS.md", "-q tests`", "-q tests; echo x >> tests/report; false`")
         self.commit("messy tests")
         self.start_change()
         self.write_tests()
+        self.assertIn(".gitignore: tests/report", self.py(CHECK, "lock", "semicolon", code=1))
         self.assertIn(".gitignore: tests/report", self.py(CHECK, "lock", "semicolon", code=1))
 
     def test_editing_a_locked_test_is_caught(self):
@@ -305,14 +315,20 @@ class Sdd(unittest.TestCase):
         self.edit("AGENTS.md", "`src/auth/`", "`src/auth/`, `app/[id]/`, `*.sql`")
         self.assertEqual(self.route("mechanical", "app/[id]/page.tsx"), "claude-opus-5-6")
         self.assertEqual(self.route("mechanical", "db/1.sql"), "claude-opus-5-6")
+        self.edit("AGENTS.md", "`*.sql`", "`**/*.key`")
+        self.assertEqual(self.route("mechanical", "a.key"), "claude-opus-5-6")
+        self.edit("AGENTS.md", "`**/*.key`", "src/pay/")
+        self.assertIn("nothing outside the backticks", self.route("mechanical", "src/pay/card.py", code=1))
+        self.edit("AGENTS.md", ", src/pay/", "")
         self.commit("more sensitive paths")
         self.start_change(files="`src/*`")
         self.assertEqual(self.route("code", "--change", "semicolon"), "claude-opus-5-6")
         self.assertEqual(self.route("review", "--change", "semicolon"), "gemini-4-neon")
         self.quota(claude=95)
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
-        self.edit("changes/semicolon.md", "`src/*`", "src/auth/login.py")
-        self.assertIn("in backticks", self.route("code", "--change", "semicolon", code=1))
+        for files in ("src/auth/login.py", "`src/export.py`, src/auth/login.py", "`src/auth/login.py"):
+            self.write("changes/semicolon.md", re.sub(r"(?m)^Files:.*$", "Files: " + files, self.read("changes/semicolon.md")))
+            self.assertIn("in backticks", self.route("code", "--change", "semicolon", code=1))
 
     def test_low_or_unreadable_quota_moves_to_the_next_model(self):
         self.start_change()
@@ -327,8 +343,8 @@ class Sdd(unittest.TestCase):
         self.py(ROUTE, "quota")
         self.assertEqual((self.tmp / "calls").read_text().count("x"), 3)
         self.quota()
-        (self.tmp / "usage.json").write_text((self.tmp / "usage.json").read_text().replace("0.9", "null"))
-        self.assertIn("gemini: could not be read", self.py(ROUTE, "quota"))
+        (self.tmp / "usage.json").write_text((self.tmp / "usage.json").read_text().replace("0.9", "null", 1))
+        self.assertIn("gemini: 0% left\nagy-claude: 90% left", self.py(ROUTE, "quota"))
 
     def test_failed_code_moves_up_then_stops(self):
         self.start_change()
@@ -342,7 +358,12 @@ class Sdd(unittest.TestCase):
             if model.startswith("deepseek"):
                 self.assertIn("STOP", self.route("code", "--change", "semicolon", "--skip", "gemini-helium", code=3))
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
-        self.assertEqual(self.route("code", "--change", "semicolon", "--again"), "gemini-4-neon")
+        self.assertIn("--author", self.route("review", "--change", "semicolon", code=1))
+        for model in ("gemini-4-neon", "claude-sonnet-5-6", "gemini-4-neon"):
+            self.assertEqual(self.route("code", "--change", "semicolon", "--again"), model)
+            self.py(ROUTE, "result", "semicolon", "fail")
+        self.quota(third=0.05)
+        self.assertEqual(self.route("tests", "--change", "semicolon"), "claude-sonnet-5-6")
 
     def test_skip_replaces_the_run_that_never_started(self):
         self.start_change()

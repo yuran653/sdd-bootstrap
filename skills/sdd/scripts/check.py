@@ -21,7 +21,7 @@ TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 FOLDERS = ("specs", "changes", "docs/decisions")
 REQ = re.compile(r"^### (R-([A-Za-z0-9_-]+)-\d+): (.+)$")
 CRIT = re.compile(r"^- \*\*(R-[A-Za-z0-9_-]+-\d+)\.[a-z]+\*\* \[(verified|planned|untested: [^\]]+)\] \S")
-RUN = re.compile(r"^\|" + 4 * r" *([^|\s]+) *\|" + "$", re.M)
+RUN = re.compile(r"^\|" + 4 * r" *([^|\s]+) *\|" + " *$", re.M)
 
 
 def die(message, code=1):
@@ -58,20 +58,25 @@ def changed_files(base):
     return sorted(set(old + new))
 
 
+def quoted(value):
+    """The values of '`a`, `b`'; [] when anything stands outside the backticks, so no path is lost silently."""
+    return re.findall(r"`([^`]+)`", value) if re.fullmatch(r"`[^`]+`(\s*,\s*`[^`]+`)*", value.strip()) else []
+
+
 def setting(name):
     """The backticked values on the '- NAME: `a`, `b`' line of AGENTS.md; [] for 'none'."""
     path = Path("AGENTS.md")
     m = re.search(r"^- %s: *(.+)$" % re.escape(name), path.read_text() if path.exists() else "", re.M)
-    values = re.findall(r"`([^`]+)`", m.group(1)) if m else []
+    values = quoted(m.group(1)) if m else []
     if not m or "TODO:" in m.group(1) or not (values or m.group(1).strip() == "none"):
-        die("AGENTS.md needs a line '- %s: `...`' (or 'none')." % name)
+        die("AGENTS.md needs a line '- %s: `...`, `...`' with nothing outside the backticks, or 'none'." % name)
     return values
 
 
 def matches(path, patterns):
     """True when a pattern names the path or its folder. A pattern like *.sql also matches in every folder."""
     path = os.path.normpath(path)
-    for p in patterns:
+    for p in patterns + [p[3:] for p in patterns if p.startswith("**/")]:
         p = os.path.normpath(p).replace("[", "[[]")  # folders may be called [id]; only * and ? are special
         if p == "." or fnmatchcase(path, p) or fnmatchcase(path, p + "/*"):
             return True
@@ -143,8 +148,8 @@ def approval_problem(text):
         return "still has a TODO:"
     if field(text, "Size") not in ("light", "full"):
         return "needs 'Size: light' or 'Size: full'"
-    if "`" not in field(text, "Files"):
-        return "needs 'Files:' with each path in backticks"
+    if not quoted(field(text, "Files")):
+        return "needs 'Files:' with every path in backticks, separated by commas"
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", field(text, "Approved")):
         return "is not approved: ask the user, then write the date after 'Approved:'"
     return None
@@ -153,6 +158,15 @@ def approval_problem(text):
 def runs(text):
     """The rows of the Runs table: (date, work, model, result)."""
     return [r for r in RUN.findall(section(text, "Runs")) if r[0][0].isdigit()]
+
+
+def settle(text, verdict, work=None):
+    """Gives the pending runs (of one kind of work) a verdict. Returns the text and how many there were."""
+    head, mark, table = text.partition("\n## Runs\n")
+    rows = [r for r in RUN.finditer(table) if r.group(4) == "pending" and work in (None, r.group(2))]
+    for r in rows:
+        table = table.replace(r.group(0), "| %s | %s | %s | %s |" % (*r.groups()[:3], verdict))
+    return head + mark + table, len(rows)
 
 
 # --- commands ----------------------------------------------------------------
@@ -251,17 +265,20 @@ def lock(name, reason):
         die("No test file changed on this branch.")
     if code and not reason:
         die("Code changed already (%s), so failing tests prove nothing. To change frozen tests, give --reason." % code[0])
+    frozen = digest(tests)
     if not code and run_tests():
         die("The tests pass without the code, so they do not show the change.")
     left = sorted(set(changed_files(merge_base())) - set(changed))
-    if left:
-        die("The test run left files that git does not ignore; add them to .gitignore: " + ", ".join(left[:5]))
+    if left or digest(tests) != frozen:
+        die("The test run writes files that git does not ignore; add them to .gitignore: " + ", ".join(left or tests))
     value = "locked %s%s" % (digest(tests), " (changed after the code: %s)" % reason if reason else ", failed before the code")
     text, found = re.subn(r"^Tests:.*$", lambda _: "Tests: " + value, text, count=1, flags=re.M)
     if not found:
         die("%s has no 'Tests:' line." % path)
-    path.write_text(re.sub(r"(\|\s*tests\s*\|[^|\n]*\|)\s*pending\s*\|$", r"\1 pass |", text, flags=re.M))
-    print("%s: Tests: %s\nRead the output above: the tests must fail because the behavior is missing." % (path, value))
+    path.write_text(settle(text, "pass", "tests")[0])
+    print("%s: Tests: %s" % (path, value))
+    if not code:
+        print("Read the output above: the tests must fail because the behavior is missing.")
 
 
 def check_specs(errors):
@@ -296,13 +313,13 @@ def check_specs(errors):
                 errors.append(where + " is still planned")
             if m.group(2) != "verified":
                 continue
-            rest = re.split(r"\n(?:\s*\n|- |#)", "\n".join(lines[n + 1 :]))[0]
+            rest = re.split(r"\n(?:\s*\n|- |#)", "\n" + "\n".join(lines[n + 1 :]))[0]
             found = re.search(r"^\s*Test:(.*)$", rest, re.M)
             # A test name may hold a comma, so only a comma before another path::name separates.
             for ref in re.split(r",\s*(?=\S+::)", found.group(1)) if found else [""]:
                 ref = ref.strip(" `")
                 file, _, test = ref.partition("::")
-                test = test.split("::")[-1].split("[")[0]
+                test = re.sub(r"(?<=.)\[.*", "", test.split("::")[-1])  # without pytest's [parameters]
                 if not test or not Path(file).is_file() or test not in Path(file).read_text():
                     errors.append("%s is verified, but its test '%s' does not exist" % (where, ref))
                 elif not matches(file, test_paths):
@@ -316,7 +333,7 @@ def check_change(base, errors, warnings):
     code = [f for f in changed if is_code(f, test_paths)]
     tests = [f for f in changed if matches(f, test_paths)]
     touched = changed_requirements(base)
-    active = [Path(f) for f in changed if f.startswith("changes/") and f != "changes/INDEX.md" and Path(f).exists()]
+    active = [Path(f) for f in changed if re.fullmatch(r"changes/(?!INDEX\.md)[^/]+\.md", f) and Path(f).exists()]
     if len(active) > 1:
         errors.append("One change per branch, found: " + ", ".join(p.stem for p in active))
     elif not active:
@@ -340,7 +357,7 @@ def check_change(base, errors, warnings):
                 errors.append("%s: the last run must be a review that passed" % path)
         if (tests or field(text, "Tests").startswith("locked ")) and "locked " + digest(tests) not in field(text, "Tests"):
             errors.append("%s: the tests are not the locked ones (check.py lock %s)" % (path, path.stem))
-        allowed = re.findall(r"`([^`]+)`", field(text, "Files"))
+        allowed = quoted(field(text, "Files"))
         outside = [f for f in code if not matches(f, allowed)]
         if outside:
             warnings.append("changed outside 'Files' of %s: %s" % (path, ", ".join(outside)))

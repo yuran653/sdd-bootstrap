@@ -53,7 +53,7 @@ Show the user the summary and the `specs/` diff (a new file in full). Only their
 
 - **Light:** write them yourself. **Full:** `route.py tests --change <name>`.
 - Run `check.py lock <name>`. It proves they fail and freezes them. Read its output: they must fail because the behavior is missing. Commit.
-- If a frozen test turns out wrong, its author corrects it, then `check.py lock <name> --reason "..."`.
+- If a frozen test turns out wrong, write what is wrong under "Design". Correct it the same way it was written, run `check.py lock <name> --reason "..."`, commit, and start step 5 again without recording a verdict: the interrupted run is replaced.
 
 ## 5. Code
 

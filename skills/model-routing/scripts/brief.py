@@ -14,7 +14,8 @@ JOB = {
     "tests": """You write the tests; another agent writes the code afterwards.
 - Give every criterion below at least one test that calls the project through its public interface and checks the result the criterion names.
 - Change only test files (%(test_paths)s).
-- Run them: each must fail because the behavior is missing, not because of a typo or the setup.""",
+- Run them: each must fail because the behavior is missing, not because of a typo or the setup.
+- If the code exists already, you are correcting a test: change only what "Design" says is wrong.""",
     "code": """You write the code that makes the existing tests pass.
 - Change only the files under "Files".
 - Run the tests as often as you like. They are frozen: a script compares them, so a test that looks wrong is something to stop and report.

@@ -25,7 +25,7 @@ Take the first row that fits.
 | **Light** | One spec, easy to undo | Steps 2-7; you write the tests |
 | **Full** | Everything else | Steps 2-7; every role is a separate agent |
 
-**Small:** do it in the main thread. For a bug, find its requirement, write a test that fails because of the bug, fix the cause, then run `check.py`. If it outgrows the row, stop and size it again.
+**Small:** do it in the main thread. For a bug, find its requirement, write a test that fails because of the bug, fix the cause, and run `check.py` before you commit. If it outgrows the row, stop and size it again.
 
 ## 2. Understand
 
@@ -47,7 +47,7 @@ Create the branch `change/<name>`, run `check.py new change <name>`, fill the fi
 - A new or changed criterion is `[planned]`. The others are `[verified]` or `[untested: reason]`.
 - Put names and signatures that tests and code share under "Design".
 
-Show the user the summary and the `specs/` diff. Only their explicit yes to that diff is approval; agreement during grilling is not. Then write the date after `Approved:` and commit.
+Show the user the summary and the `specs/` diff (a new file in full). Only their explicit yes to that diff is approval; agreement during grilling is not. Then write the date after `Approved:` and commit.
 
 ## 4. Tests first
 
@@ -61,7 +61,7 @@ Show the user the summary and the `specs/` diff. Only their explicit yes to that
 
 ## 6. Review
 
-`route.py review --change <name>`. It picks another model family. Judge each finding against the spec, then record the verdict: `route.py result <name> pass` or `fail`.
+`route.py review --change <name>`. It picks another model family. Judge each finding against the spec, then record the verdict once, for code and review together: `route.py result <name> pass` or `fail`. Use `fail` without a review when the implementer could not finish.
 
 After `fail`, go back to step 5 and add the accepted findings to the change file's "Design"; `route.py` moves up to a stronger model. After two failures it stops, and the user decides.
 
@@ -72,4 +72,4 @@ After `fail`, go back to step 5 and add the accepted findings to the change file
 3. Run `check.py` until it reports 0 errors, and answer each warning. "Only grew" means: look again for a requirement to edit instead.
 4. Commit and open the pull request. It is merged with a merge commit, which keeps the hashes in decisions valid.
 
-Every commit of a change ends with the line `Change: <name>`; `git log --grep "Change: <name>"` lists them.
+Commit every step of a change with `git commit -m "<what>" -m "Change: <name>"`; `git log --grep "Change: <name>"` lists them.

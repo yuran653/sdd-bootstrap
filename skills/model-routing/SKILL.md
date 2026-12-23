@@ -15,7 +15,7 @@ You name the kind of work; `route.py` picks the model from the files and the quo
 | `route.py review --change <name>` | Review, always by another model family than the author |
 | `route.py mechanical <file>...` | Renames, docs, looking up facts, reading long logs |
 
-Files on the "Sensitive paths" line of `AGENTS.md` (security, money, customer data) always go to the strongest model.
+Code and mechanical work on the "Sensitive paths" of `AGENTS.md` (security, money, customer data) always goes to the strongest model.
 
 ## Start the agent
 

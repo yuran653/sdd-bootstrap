@@ -21,7 +21,7 @@ TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 FOLDERS = ("specs", "changes", "docs/decisions")
 REQ = re.compile(r"^### (R-([A-Za-z0-9_-]+)-\d+): (.+)$")
 CRIT = re.compile(r"^- \*\*(R-[A-Za-z0-9_-]+-\d+)\.[a-z]+\*\* \[(verified|planned|untested: [^\]]+)\] \S")
-RUN = re.compile(r"^\| (\S+) \| (\S+) \| (\S+) \| (.+?) \|$", re.M)
+RUN = re.compile(r"^\|" + 4 * r" *([^|\s]+) *\|" + "$", re.M)
 
 
 def die(message, code=1):
@@ -69,11 +69,15 @@ def setting(name):
 
 
 def matches(path, patterns):
-    """True when a pattern names the path, its folder, or (for a glob) its file name."""
-    return any(
-        fnmatchcase(path, p) or fnmatchcase(path, p.rstrip("/") + "/*") or fnmatchcase(path.rsplit("/", 1)[-1], p)
-        for p in patterns
-    )
+    """True when a pattern names the path or its folder. A pattern like *.sql also matches in every folder."""
+    path = os.path.normpath(path)
+    for p in patterns:
+        p = os.path.normpath(p).replace("[", "[[]")  # folders may be called [id]; only * and ? are special
+        if p == "." or fnmatchcase(path, p) or fnmatchcase(path, p + "/*"):
+            return True
+        if "/" not in p and "*" in p and fnmatchcase(os.path.basename(path), p):
+            return True
+    return False
 
 
 def is_code(path, test_paths):
@@ -107,7 +111,7 @@ def changed_requirements(base):
     """[(id, old text or None, new text or None)] for every requirement that differs from base."""
     old, new = {}, {}
     for f in changed_files(base):
-        if not f.startswith("specs/") or f == "specs/INDEX.md":
+        if not re.fullmatch(r"specs/(?!INDEX\.md)[^/]+\.md", f):
             continue
         if base and git("ls-tree", "--name-only", base, "--", f):
             old.update(requirements(git("show", "%s:%s" % (base, f))))
@@ -139,6 +143,8 @@ def approval_problem(text):
         return "still has a TODO:"
     if field(text, "Size") not in ("light", "full"):
         return "needs 'Size: light' or 'Size: full'"
+    if "`" not in field(text, "Files"):
+        return "needs 'Files:' with each path in backticks"
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", field(text, "Approved")):
         return "is not approved: ask the user, then write the date after 'Approved:'"
     return None
@@ -211,15 +217,18 @@ def new(kind, name):
 
 
 def run_tests():
-    command = setting("Test command")
-    if not command:
+    """True when every test command passes."""
+    commands, passed = setting("Test command"), True
+    if not commands:
         die("AGENTS.md says there is no test command.")
-    print("$ " + command[0], flush=True)
-    r = subprocess.run(command[0], shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    print("\n".join(r.stdout.splitlines()[-15:]))
-    if r.returncode in (126, 127):
-        die("The test command could not start.")
-    return r.returncode == 0
+    for command in commands:
+        print("$ " + command, flush=True)
+        r = subprocess.run(command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        print("\n".join(r.stdout.splitlines()[-15:]))
+        if r.returncode in (126, 127):
+            die("The test command could not start.")
+        passed = passed and r.returncode == 0
+    return passed
 
 
 def digest(files):
@@ -244,8 +253,14 @@ def lock(name, reason):
         die("Code changed already (%s), so failing tests prove nothing. To change frozen tests, give --reason." % code[0])
     if not code and run_tests():
         die("The tests pass without the code, so they do not show the change.")
+    left = sorted(set(changed_files(merge_base())) - set(changed))
+    if left:
+        die("The test run left files that git does not ignore; add them to .gitignore: " + ", ".join(left[:5]))
     value = "locked %s%s" % (digest(tests), " (changed after the code: %s)" % reason if reason else ", failed before the code")
-    path.write_text(re.sub(r"^Tests:.*$", lambda _: "Tests: " + value, text, count=1, flags=re.M))
+    text, found = re.subn(r"^Tests:.*$", lambda _: "Tests: " + value, text, count=1, flags=re.M)
+    if not found:
+        die("%s has no 'Tests:' line." % path)
+    path.write_text(re.sub(r"(\|\s*tests\s*\|[^|\n]*\|)\s*pending\s*\|$", r"\1 pass |", text, flags=re.M))
     print("%s: Tests: %s\nRead the output above: the tests must fail because the behavior is missing." % (path, value))
 
 
@@ -254,18 +269,21 @@ def check_specs(errors):
     test_paths = setting("Test paths")
     for p in documents("specs"):
         text = p.read_text()
+        if "TODO:" in text:
+            errors.append("%s still has a TODO:" % p)
         for i, (_, block) in requirements(text).items():
-            if i in seen:
-                errors.append("%s: %s is also in %s" % (p, i, seen[i]))
-            seen[i] = p
-            if not i.startswith("R-%s-" % p.stem):
-                errors.append("%s: %s does not carry the file's name" % (p, i))
             if "\n- **R-" not in block:
                 errors.append("%s: %s has no criterion" % (p, i))
         lines, owner = text.splitlines(), None
         for n, line in enumerate(lines):
             m = REQ.match(line)
-            owner = m.group(1) if m else owner
+            if m:
+                owner = m.group(1)
+                if owner in seen:
+                    errors.append("%s:%d: %s is also in %s" % (p, n + 1, owner, seen[owner]))
+                seen[owner] = p
+                if m.group(2) != p.stem:
+                    errors.append("%s:%d: %s must be named R-%s-NN" % (p, n + 1, owner, p.stem))
             if (line.startswith("### ") and not m) or (line.startswith("- **R-") and not CRIT.match(line)):
                 errors.append("%s:%d: does not follow the spec template" % (p, n + 1))
             m = CRIT.match(line)
@@ -278,9 +296,11 @@ def check_specs(errors):
                 errors.append(where + " is still planned")
             if m.group(2) != "verified":
                 continue
-            following = lines[n + 1].strip() if n + 1 < len(lines) else ""
-            refs = [r.strip(" `") for r in following[5:].split(",")] if following.startswith("Test:") else [""]
-            for ref in refs:
+            rest = re.split(r"\n(?:\s*\n|- |#)", "\n".join(lines[n + 1 :]))[0]
+            found = re.search(r"^\s*Test:(.*)$", rest, re.M)
+            # A test name may hold a comma, so only a comma before another path::name separates.
+            for ref in re.split(r",\s*(?=\S+::)", found.group(1)) if found else [""]:
+                ref = ref.strip(" `")
                 file, _, test = ref.partition("::")
                 test = test.split("::")[-1].split("[")[0]
                 if not test or not Path(file).is_file() or test not in Path(file).read_text():
@@ -314,12 +334,11 @@ def check_change(base, errors, warnings):
                 errors.append("%s: 'Before and after' does not mention %s" % (path, i))
         if code or tests:
             rows = runs(text)
-            reviews = [r[3] for r in rows if r[1] == "review"]
             if any(r[3] == "pending" for r in rows):
                 errors.append("%s: a run is still pending" % path)
-            elif not reviews or not reviews[-1].startswith("pass"):
-                errors.append("%s: no review has passed" % path)
-        if tests and "locked " + digest(tests) not in field(text, "Tests"):
+            elif not rows or rows[-1][1:4:2] != ("review", "pass"):
+                errors.append("%s: the last run must be a review that passed" % path)
+        if (tests or field(text, "Tests").startswith("locked ")) and "locked " + digest(tests) not in field(text, "Tests"):
             errors.append("%s: the tests are not the locked ones (check.py lock %s)" % (path, path.stem))
         allowed = re.findall(r"`([^`]+)`", field(text, "Files"))
         outside = [f for f in code if not matches(f, allowed)]
@@ -343,6 +362,10 @@ def check(ci):
         errors.append("out of date, run check.py index: " + ", ".join(stale))
     elif stale:
         print("Rewrote " + ", ".join(stale))
+    for name in ("Test command", "Test paths", "Sensitive paths"):
+        setting(name)
+    if "TODO:" in Path("AGENTS.md").read_text():
+        warnings.append("AGENTS.md still has a TODO:")
     check_specs(errors)
     for p in documents("docs/decisions"):
         if "TODO:" in p.read_text() or not field(p.read_text(), "Do not"):

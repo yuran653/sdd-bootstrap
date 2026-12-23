@@ -3,7 +3,7 @@
 
 route.py tests|code|complex|review --change NAME   prints the delegate_task call, notes the run in the change file
 route.py mechanical [FILE...]                      work without a change file
-route.py result NAME pass|fail                     records the outcome of the pending runs
+route.py result NAME pass|fail                     records the review's verdict for the code and the review
 route.py quota                                     percentages left
 Options: --skip MODEL (it did not start), --author claude|gemini|deepseek (review, when no run names the author),
 --again (the user agreed to another round after two failures)
@@ -61,7 +61,7 @@ def read_usage(command, parse):
             left = parse(r.stdout)
             if left:
                 return left
-        except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):
+        except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
             pass
     return {}
 
@@ -141,7 +141,7 @@ def choose(work, size, sensitive, runs, author=None, skip=(), again=False):
         work = LADDER[min(step + len(failed), 2)]
     if sensitive and work != "tests":
         return "sensitive", rows["sensitive"]
-    return work, [c for c in rows[work] if short(c[1]) not in failed] or rows[work]
+    return work, [c for c in rows[work] if short(c[1]) not in failed]
 
 
 def pick(candidates, left):
@@ -156,8 +156,10 @@ def pick(candidates, left):
 
 
 def note_run(path, work, model):
-    """Adds a pending row, replacing one of the same work that never started."""
-    text = re.sub(r"^\| \S+ \| %s \| \S+ \| pending \|\n" % re.escape(work), "", path.read_text(), flags=re.M)
+    """Adds a pending row, replacing one for the same job that never started."""
+    same = LADDER + ["sensitive"] if work in LADDER + ["sensitive"] else [work]
+    lines = [(line, check.RUN.match(line.strip())) for line in path.read_text().splitlines(True)]
+    text = "".join(line for line, m in lines if not (m and m.group(2) in same and m.group(4) == "pending"))
     if not text.rstrip().endswith("|"):
         check.die("%s must end with its Runs table." % path)
     path.write_text(text.rstrip("\n") + "\n| %s | %s | %s | pending |\n" % (datetime.date.today(), work, model))
@@ -199,7 +201,9 @@ def route(a):
 
 def result(name, verdict):
     path, text = check.load_change(name)
-    text, n = re.subn(r"\| pending \|$", "| %s |" % verdict, text, flags=re.M)
+    if verdict == "pass" and [r[1::2] for r in check.runs(text)][-1:] != [("review", "pending")]:
+        check.die("Code passes only through its review: route.py review --change %s." % name)
+    text, n = re.subn(r"\|\s*pending\s*\|$", "| %s |" % verdict, text, flags=re.M)
     if not n:
         check.die("%s has no pending run." % path)
     path.write_text(text)
@@ -220,7 +224,10 @@ def main(argv):
     p.add_argument("--skip", action="append", default=[])
     p.add_argument("--again", action="store_true")
     a = p.parse_args(argv)
-    os.chdir(check.git("rev-parse", "--show-toplevel").strip())
+    top = check.git("rev-parse", "--show-toplevel").strip()
+    if a.work != "result":
+        a.files = [os.path.relpath(os.path.realpath(f), os.path.realpath(top)) for f in a.files]
+    os.chdir(top)
     if a.work == "result":
         if len(a.files) != 2 or a.files[1] not in ("pass", "fail"):
             p.error("result needs NAME and pass or fail")

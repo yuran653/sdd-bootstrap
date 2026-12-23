@@ -8,7 +8,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "sdd" / "scripts"))
 import check  # noqa: E402
 
-COMMON = "Do this job yourself, without sub-agents. Leave the changes uncommitted. If something needed is missing or contradictory, stop and report it."
+COMMON = "Do this job yourself, without sub-agents, and commit nothing. If something needed is missing or contradictory, stop and report it."
 
 JOB = {
     "tests": """You write the tests; another agent writes the code afterwards.
@@ -23,7 +23,7 @@ JOB = {
 Read `git diff %(base)s` and the code it touches, then look for:
 1. a criterion the code does not meet, or a test that would still pass if the behavior broke;
 2. bugs, security holes, lost data, callers that stop working;
-3. in the changed files of specs/: text that is not true now, repeats another requirement, or contradicts one;
+3. in the changed files of specs/: text that is not true now, repeats another requirement, or contradicts one ([planned], "Test: none yet" and a pending run are normal until the review has passed);
 4. changes nobody asked for, and anything on the "Do not" list.""",
 }
 
@@ -35,7 +35,7 @@ Then every finding, the uncertain ones too: file:line, what goes wrong with whic
 }
 
 
-def requirement_text(base, related):
+def requirement_text(base):
     parts = []
     changed = check.changed_requirements(base)
     for i, old, new in changed:
@@ -43,21 +43,7 @@ def requirement_text(base, related):
             parts.append("REMOVED, its behavior must go:\n" + old)
         else:
             parts.append(("NEW:\n" if old is None else "CHANGED, this is the new text:\n") + new)
-    current = {}
-    for p in check.documents("specs"):
-        current.update(check.requirements(p.read_text()))
-    for i in related:
-        if i not in current:
-            check.die("Related: %s is not in specs/." % i)
-        if i not in [c[0] for c in changed]:
-            parts.append("UNCHANGED, must still hold:\n" + current[i][1])
-    capabilities = {i.rsplit("-", 1)[0][2:] for i in [c[0] for c in changed] + related}
-    return "\n\n".join(parts), capabilities
-
-
-def names(text, field):
-    value = check.field(text, field)
-    return [] if value in ("", "none") else [v.strip(" `") for v in value.split(",")]
+    return "\n\n".join(parts), {i.rsplit("-", 1)[0][2:] for i, _, _ in changed}
 
 
 def main(name, job):
@@ -68,12 +54,12 @@ def main(name, job):
         check.die("%s %s." % (path, problem))
     base = check.merge_base()
     facts = {"base": base, "test_paths": ", ".join(check.setting("Test paths"))}
-    requirements, capabilities = requirement_text(base, names(text, "Related"))
+    requirements, capabilities = requirement_text(base)
     limits = [check.section(text, "Do not")]
     for p in check.documents("docs/decisions"):
         decision = p.read_text()
-        applies = names(decision, "Applies to")
-        if "all" in applies or capabilities & set(applies):
+        applies = {v.strip(" `") for v in check.field(decision, "Applies to").split(",")}
+        if applies & (capabilities | {"all"}):
             limits.append("- %s (%s)" % (check.field(decision, "Do not"), p))
     parts = [
         ("Your job", JOB[job] % facts + "\n\n" + COMMON),

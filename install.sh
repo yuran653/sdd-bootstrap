@@ -34,7 +34,8 @@ elif ! grep -q '^- Sensitive paths:' AGENTS.md; then
     echo "AGENTS.md exists: merge AGENTS.sdd.md into it, then delete AGENTS.sdd.md."
 fi
 for f in CLAUDE.md GEMINI.md; do
-    if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+    if [ ! -e "$f" ]; then
+        rm -f "$f" # a link that leads nowhere
         echo '@AGENTS.md' > "$f"
     elif [ ! "$f" -ef AGENTS.md ] && [ "$(cat "$f")" != "@AGENTS.md" ]; then
         echo "$f has its own text: move its rules to AGENTS.md, then leave only the line @AGENTS.md."

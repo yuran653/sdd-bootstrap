@@ -5,7 +5,6 @@ Date: {{date}}
 Size: TODO: light or full
 Approved: no
 Files: TODO: `the/files/`, `or/globs*.py` the implementer may change
-Related: none
 Tests: not locked
 
 ## Request

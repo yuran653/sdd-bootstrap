@@ -58,7 +58,7 @@ class Sdd(unittest.TestCase):
         agents = self.read("AGENTS.md")
         for name, value in {"Test command": "`python3 -B -m unittest discover -q tests`", "Test paths": "`tests/`", "Sensitive paths": "`src/auth/`"}.items():
             agents = re.sub(r"(?m)^- %s:.*$" % name, "- %s: %s" % (name, value), agents)
-        self.write("AGENTS.md", agents)
+        self.write("AGENTS.md", re.sub(r"(?m)^.*TODO:.*\n", "", agents))
         self.write("src/export.py", "SEP = ','\n")
         self.write("tests/test_export.py", self.unit_test("test_commas", ","))
         self.write("specs/export.md", SPEC)
@@ -182,12 +182,34 @@ class Sdd(unittest.TestCase):
     def test_spec_format_is_enforced(self):
         self.edit("specs/export.md", "[verified]", "[done]")
         self.assertIn("does not follow the spec template", self.py(CHECK, code=1))
+        self.write("specs/export.md", SPEC + "\n" + SPEC[SPEC.index("### ") :] + "\nTODO: more\n")
+        out = self.py(CHECK, code=1)
+        self.assertIn("R-export-01 is also in", out)
+        self.assertIn("still has a TODO:", out)
+        self.write("specs/export.md", SPEC.replace("R-export-01", "R-export-tax-01"))
+        self.assertIn("must be named R-export-NN", self.py(CHECK, code=1))
+
+    def test_criteria_may_wrap_and_test_names_may_hold_commas(self):
+        self.write("tests/a.test.ts", "test('uses commas, not tabs')")
+        self.edit("specs/export.md", "THEN values", "THEN\n  values")
+        self.edit("specs/export.md", "Test: tests", "Test: `tests/a.test.ts::uses commas, not tabs`, tests")
+        self.write("specs/mockup.png", "")
+        (self.dir / "specs/mockup.png").write_bytes(b"\x89PNG")
+        self.commit("other tests")
+        self.assertIn("0 errors", self.py(CHECK))
+
+    def test_every_test_command_counts_and_setup_must_be_finished(self):
+        self.edit("AGENTS.md", "-q tests`", "-q tests`, `false`")
+        self.write("src/export.py", "SEP = ','  # same\n")
+        self.assertIn("the tests fail", self.py(CHECK, code=1))
+        self.edit("AGENTS.md", "- Sensitive paths: `src/auth/`", "- Sensitive paths: TODO: files")
+        self.assertIn("Sensitive paths", self.py(CHECK, code=1))
 
     def test_planned_unapproved_and_unreviewed_work_cannot_merge(self):
         self.start_change(approved="no")
         self.write("src/export.py", "SEP = ';'\n")
         out = self.py(CHECK, code=1)
-        for problem in ("is still planned", "is not approved", "no review has passed"):
+        for problem in ("is still planned", "is not approved", "must be a review that passed"):
             self.assertIn(problem, out)
 
     def test_spec_edit_needs_a_change_that_names_it(self):
@@ -207,6 +229,13 @@ class Sdd(unittest.TestCase):
         self.write("src/export.py", "SEP = ';'\n")
         self.assertIn("prove nothing", self.py(CHECK, "lock", "semicolon", code=1))
 
+    def test_lock_refuses_test_runs_that_leave_files(self):
+        self.edit("AGENTS.md", "-q tests`", "-q tests; echo x > tests/report; false`")
+        self.commit("messy tests")
+        self.start_change()
+        self.write_tests()
+        self.assertIn(".gitignore: tests/report", self.py(CHECK, "lock", "semicolon", code=1))
+
     def test_editing_a_locked_test_is_caught(self):
         self.start_change()
         self.finish_change()
@@ -214,6 +243,16 @@ class Sdd(unittest.TestCase):
         self.assertIn("not the locked ones", self.py(CHECK, code=1))
         self.py(CHECK, "lock", "semicolon", "--reason", "typo in the test")
         self.assertIn("0 errors", self.py(CHECK))
+        self.sh("git checkout -q main -- tests")
+        self.assertIn("not the locked ones", self.py(CHECK, code=1))
+
+    def test_code_after_the_review_needs_another_review(self):
+        self.start_change()
+        self.finish_change()
+        self.route("code", "--change", "semicolon")
+        self.assertIn("only through its review", self.py(ROUTE, "result", "semicolon", "pass", code=1))
+        self.edit("changes/semicolon.md", "| pending |", "|  pass  |")
+        self.assertIn("must be a review that passed", self.py(CHECK, code=1))
 
     def test_warnings_for_growth_strangers_and_missing_trailers(self):
         self.start_change()
@@ -221,7 +260,7 @@ class Sdd(unittest.TestCase):
         self.sh("git switch -q main && git merge -q --no-ff -m merge change/semicolon && git switch -q -c change/more")
         self.write("specs/export.md", self.read("specs/export.md") + "\nMore text.\n")
         self.write("src/other.py", "")
-        self.write("changes/more.md", self.read("changes/semicolon.md").replace("Files: `src/export.py`", "Files: `src/new.py`"))
+        self.write("changes/more.md", self.read("changes/semicolon.md").replace("Files: `src/export.py`", "Files: `src/new.py`").replace("Tests: locked", "Tests: was locked"))
         self.commit("no trailer")
         out = self.py(CHECK)
         for warning in ("only grew", "changed outside 'Files'", "commits without 'Change: more'"):
@@ -257,11 +296,23 @@ class Sdd(unittest.TestCase):
     def test_sensitive_files_always_get_the_strongest_model(self):
         self.assertEqual(self.route("mechanical", "src/auth/login.py"), "claude-opus-5-6")
         self.assertEqual(self.route("mechanical", "src/"), "claude-opus-5-6")
+        self.assertEqual(self.route("mechanical", "./src/x/../auth/login.py"), "claude-opus-5-6")
+        self.assertEqual(self.route("mechanical", str(self.dir / "src/auth/login.py")), "claude-opus-5-6")
+        self.assertIn("claude-opus-5-6", self.sh("cd src && python3 ../%s mechanical auth/login.py" % ROUTE))
+        self.write("src/auth/index.ts", "")
+        self.commit("same name in another folder")
+        self.assertEqual(self.route("mechanical", "index.ts"), "deepseek-v4.1-flash-1214")
+        self.edit("AGENTS.md", "`src/auth/`", "`src/auth/`, `app/[id]/`, `*.sql`")
+        self.assertEqual(self.route("mechanical", "app/[id]/page.tsx"), "claude-opus-5-6")
+        self.assertEqual(self.route("mechanical", "db/1.sql"), "claude-opus-5-6")
+        self.commit("more sensitive paths")
         self.start_change(files="`src/*`")
         self.assertEqual(self.route("code", "--change", "semicolon"), "claude-opus-5-6")
         self.assertEqual(self.route("review", "--change", "semicolon"), "gemini-4-neon")
         self.quota(claude=95)
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
+        self.edit("changes/semicolon.md", "`src/*`", "src/auth/login.py")
+        self.assertIn("in backticks", self.route("code", "--change", "semicolon", code=1))
 
     def test_low_or_unreadable_quota_moves_to_the_next_model(self):
         self.start_change()
@@ -275,12 +326,21 @@ class Sdd(unittest.TestCase):
         self.assertIn("gemini: 90% left", self.py(ROUTE, "quota"))
         self.py(ROUTE, "quota")
         self.assertEqual((self.tmp / "calls").read_text().count("x"), 3)
+        self.quota()
+        (self.tmp / "usage.json").write_text((self.tmp / "usage.json").read_text().replace("0.9", "null"))
+        self.assertIn("gemini: could not be read", self.py(ROUTE, "quota"))
 
     def test_failed_code_moves_up_then_stops(self):
         self.start_change()
+        self.route("tests", "--change", "semicolon")
+        self.write_tests()
+        self.py(CHECK, "lock", "semicolon")
         for model in ("deepseek-v4.1-flash-1214", "gemini-helium"):
             self.assertEqual(self.route("code", "--change", "semicolon"), model)
             self.py(ROUTE, "result", "semicolon", "fail")
+            self.assertIn("| tests | claude-sonnet-5-5 | pass |", self.read("changes/semicolon.md"))
+            if model.startswith("deepseek"):
+                self.assertIn("STOP", self.route("code", "--change", "semicolon", "--skip", "gemini-helium", code=3))
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
         self.assertEqual(self.route("code", "--change", "semicolon", "--again"), "gemini-4-neon")
 
@@ -288,6 +348,7 @@ class Sdd(unittest.TestCase):
         self.start_change()
         self.route("code", "--change", "semicolon")
         self.assertEqual(self.route("code", "--change", "semicolon", "--skip", "deepseek-v4.1-flash-1214"), "gemini-helium")
+        self.assertEqual(self.route("complex", "--change", "semicolon"), "gemini-4-neon")
         self.assertEqual(self.read("changes/semicolon.md").count("pending"), 1)
 
     # brief.py

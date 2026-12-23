@@ -184,7 +184,7 @@ def write_indexes():
         text = p.read_text()
         lines["changes"].append("- %s [%s](%s): %s" % (field(text, "Date"), p.stem, p.name, field(text, "Summary")))
     for p in documents("docs/decisions"):
-        lines["docs/decisions"].append("- [%s](%s): %s" % (p.stem[:3], p.name, field(p.read_text(), "Do not")))
+        lines["docs/decisions"].append("- [%s](%s): Do not %s" % (p.stem[:3], p.name, field(p.read_text(), "Do not")))
     titles = ("Specs: what is true now", "Changes: what changed and why", "Decisions: do not")
     stale = []
     for folder, title in zip(FOLDERS, titles):
@@ -334,6 +334,7 @@ def check_change(base, errors, warnings):
     tests = [f for f in changed if matches(f, test_paths)]
     touched = changed_requirements(base)
     active = [Path(f) for f in changed if re.fullmatch(r"changes/(?!INDEX\.md)[^/]+\.md", f) and Path(f).exists()]
+    active = [p for p in active if field(p.read_text(), "Size") != "imported"]  # history moved over from the old SDD
     if len(active) > 1:
         errors.append("One change per branch, found: " + ", ".join(p.stem for p in active))
     elif not active:

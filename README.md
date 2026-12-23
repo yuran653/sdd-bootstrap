@@ -33,7 +33,37 @@ To update a project later, run `install.sh` again. It replaces its two skill fol
 
 On GitHub, allow only "Create a merge commit" for the project. Squash and rebase change commit hashes, and decisions refer to them.
 
-Projects on the old version (tag `v0.9`) cannot be moved over yet; the installer stops there.
+## Move a project from the old version
+
+For a project that has `.agents/skills/sdd-change` (version 0.9 and older). Give your agent this prompt in the project's root folder:
+
+```
+Move this project to the new SDD, and make its specs describe what the project really does today.
+Change no product code: a bug you find is reported, not fixed.
+
+1. Read all of it first: specs, open and archived changes, decisions, docs/constitution.md,
+   docs/architecture.md, AGENTS.md, CI, the code and the tests. Stop if a change is still open.
+   Tell me about branches that are not merged.
+2. Create the branch change/move-to-new-sdd. Delete the old SDD: .agents/skills/{sdd-change,
+   compact-spec,model-routing,sdd-bootstrap}, .claude/skills/compact-spec, scripts/sdd-check.sh,
+   scripts/protect-branch.sh, and its CI steps. Keep every CI step that checks the project itself.
+3. Run `sh ~/projects/sdd-bootstrap/install.sh --ci .` and fill in AGENTS.md. Rules of the
+   constitution, the architecture and the old AGENTS.md that still apply go there, in short form.
+   Then delete those documents. Prove that the test command really runs every test.
+4. Compare every requirement with the code and the tests, whatever its old status says. Move each
+   specs/<name>/spec.md to specs/<name>.md in the new format: correct it in place, merge duplicates,
+   delete what is gone, add important behavior that no requirement mentions. IDs stay the same.
+   [verified] only with a test that proves the sentence. Otherwise [untested: reason], and
+   [untested: known bug, ...] where the code breaks a rule that is still wanted.
+5. Each archived change becomes one short changes/<name>.md: Summary, Date, "Size: imported", what
+   changed and why, what was rejected, and the commit that holds the originals. Each decision about
+   an approach to avoid gets the new format, with the old code from git where it helps.
+6. `check.py new change move-to-new-sdd`, Size: full. "Before and after" names every requirement
+   and what you corrected. "Design" lists the bugs you found and how sure you are of each.
+7. Show me the specs, the bugs, and every place where you could not tell whether the spec or the
+   code is right. After my yes: commit, review with `route.py review --change move-to-new-sdd
+   --author <your model family>`, fix, run check.py, and open the pull request.
+```
 
 ## What a project gets
 

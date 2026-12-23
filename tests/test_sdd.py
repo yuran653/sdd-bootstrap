@@ -172,6 +172,7 @@ class Sdd(unittest.TestCase):
         self.edit("changes/semicolon.md", "## Design\n", "## Design\n\n| new | pending |\n")
         self.write("changes/shot.png", "")
         (self.dir / "changes/shot.png").write_bytes(b"\x89PNG")
+        self.write("changes/older.md", "# older\n\nSummary: Moved over\nDate: 2026-01-01\nSize: imported\n")
         self.finish_change()
         self.assertIn("| new | pending |", self.read("changes/semicolon.md"))
         self.assertIn("0 errors, 0 warnings", self.py(CHECK))
@@ -287,7 +288,7 @@ class Sdd(unittest.TestCase):
         self.assertIn("Summary: Exports use semicolons", out)
         self.assertIn("The export uses semicolons.", self.py(CHECK, "find", "r-export-01", "semicolons"))
         self.py(CHECK, "index")
-        self.assertIn("use tabs", self.read("docs/decisions/INDEX.md"))
+        self.assertIn("Do not use tabs", self.read("docs/decisions/INDEX.md"))
         self.assertIn("R-export-01 CSV export", self.read("specs/INDEX.md"))
 
     # route.py

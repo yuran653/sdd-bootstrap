@@ -13,7 +13,7 @@ cd "$1"
 stop() { echo "$1" >&2; exit 1; }
 command -v python3 >/dev/null || stop "python3 is needed."
 [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || stop "$1 is not the root of a git repository."
-[ ! -e .agents/skills/sdd-change ] || stop "This project uses the old SDD (0.9). Move it over first; see README.md."
+[ ! -e .agents/skills/sdd-change ] || stop "This project uses the old SDD (0.9). Follow \"Move a project from the old version\" in README.md."
 [ -z "$(git status --porcelain -- .agents/skills/sdd .agents/skills/model-routing)" ] ||
     stop "The installed skills have uncommitted changes. Commit or drop them first."
 

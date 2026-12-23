@@ -36,7 +36,7 @@ Do the job in the main thread when it is smaller than its brief.
 
 ## Main thread
 
-The user picks its model: Opus 5.6 at medium effort, or Neon at high when Claude's quota is low (`route.py quota`). OpenCode models work only as sub-agents.
+The user picks its model: Gemini Neon at high effort, or Sonnet 5.5 in Antigravity when Gemini's quota is low (`route.py quota`). OpenCode models work only as sub-agents.
 
 ## Changing models
 

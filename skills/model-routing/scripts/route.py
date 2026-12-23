@@ -13,12 +13,10 @@ import argparse
 import datetime
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -29,18 +27,12 @@ import check  # noqa: E402
 MIN_LEFT = 15  # percent; below this a running task could hit the limit
 CACHE = Path.home() / ".cache" / "sdd" / "quota.json"
 CACHE_SECONDS = 600
-OPTION = {"claudeAgent": "effort", "antigravity": "thought_level", "opencode": "variant"}
+OPTION = {"antigravity": "thought_level", "opencode": "variant"}
 ROLE = {"tests": "test", "code": "implementation", "review": "review", "mechanical": "general"}
 LADDER = ["code-light", "code-full", "complex"]
 
 
 # --- quota -------------------------------------------------------------------
-
-
-def parse_claude(out):
-    # shortcut: `claude -p /usage` has no JSON form, so its text is parsed; switch when it gets one
-    used = [int(n) for n in re.findall(r"^Current (?:session|week)[^:]*: *(\d+)(?:\.\d+)?% used", out, re.M)]
-    return {"claude": 100 - max(used)} if len(used) >= 2 else {}
 
 
 def parse_agy(out):
@@ -75,11 +67,8 @@ def quota():
             return cached["left"]
     except (OSError, ValueError, KeyError):
         pass
-    with ThreadPoolExecutor() as pool:
-        claude = pool.submit(read_usage, ["claude", "-p", "/usage"], parse_claude)
-        agy = pool.submit(read_usage, ["agy", "usage", "--json"], parse_agy)
-        left = {**claude.result(), **agy.result()}
-    if len(left) == 3:
+    left = read_usage(["agy", "usage", "--json"], parse_agy)
+    if len(left) == 2:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(json.dumps({"time": time.time(), "left": left}))
     return left
@@ -88,8 +77,6 @@ def quota():
 def pool_of(provider, model):
     if provider == "opencode":
         return None  # paid per use, capped on the key itself
-    if provider == "claudeAgent":
-        return "claude"
     return "gemini" if model.startswith("gemini") else "agy-claude"
 
 
@@ -216,7 +203,7 @@ def result(name, verdict):
 def main(argv):
     if argv[:1] == ["quota"]:
         left = quota()
-        for pool in ("claude", "gemini", "agy-claude"):
+        for pool in ("gemini", "agy-claude"):
             print("%s: %s" % (pool, "%d%% left" % left[pool] if pool in left else "could not be read"))
         return
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

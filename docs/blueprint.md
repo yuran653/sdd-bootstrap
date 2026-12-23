@@ -24,10 +24,8 @@ Chosen on 2026-12-23. The score is the Artificial Analysis coding agent index, r
 
 | Model | Score | Used for |
 |---|---|---|
-| Opus 5.6 | 60 | Main thread, sensitive code |
-| Gemini Neon | 59 | Complex code, review of Claude's code |
-| Sonnet 5.6 | 57 | Review of full changes, backup for tests |
-| Sonnet 5.5 in Antigravity | 56 | Tests and light reviews. It has its own small quota, separate from Claude's and Gemini's |
+| Gemini Neon | 59 | Main thread, sensitive and complex code, fallback for tests and reviews |
+| Sonnet 5.5 in Antigravity | 56 | Tests and reviews. It has its own small quota, separate from Gemini's |
 | Gemini Helium | 50 | Code of full changes |
 | DeepSeek V4.1 Flash 1214 | 49 | The light workhorse: code of light changes, mechanical work |
 

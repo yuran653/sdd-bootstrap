@@ -55,7 +55,7 @@ Describe the fix or feature. The agent sizes it, asks what it must, and shows yo
 |---|---|
 | `check.py` | Everything that must be true before a merge |
 | `check.py find <word>` | Searches specs, changes and decisions |
-| `route.py quota` | Quota left for Claude, Gemini, and Claude models inside Antigravity |
+| `route.py quota` | Quota left for Gemini and Claude models inside Antigravity |
 
 To change a model, edit `skills/model-routing/models.tsv` here and run `install.sh` again in each project.
 

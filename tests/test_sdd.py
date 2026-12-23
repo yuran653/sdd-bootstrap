@@ -1,4 +1,4 @@
-"""Runs the real scripts in a throwaway project, with stand-ins for the claude and agy commands."""
+"""Runs the real scripts in a throwaway project, with a stand-in for the agy command."""
 import json
 import os
 import re
@@ -97,19 +97,14 @@ class Sdd(unittest.TestCase):
             "    def %s(self):\n        self.assertEqual(export.SEP, '%s')\n" % (name, sep)
         )
 
-    def quota(self, claude=10, gemini=0.9, third=0.9, agy_failures=0):
-        """Stand-ins for the two usage commands; agy fails the given number of times first."""
+    def quota(self, gemini=0.9, third=0.9, agy_failures=0):
+        """Stand-in for agy usage; fails the given number of times first."""
         groups = [{"buckets": [{"id": p + "-weekly", "remaining_fraction": v}, {"id": p + "-5h", "remaining_fraction": 1}]} for p, v in (("gemini", gemini), ("3p", third))]
         (self.tmp / "usage.json").write_text(json.dumps({"command": {"data": {"groups": groups}}}))
         (self.tmp / "calls").write_text("")
-        scripts = {
-            "claude": "echo 'Current session: %d%% used'; echo 'Current week (all models): 3%% used'" % claude,
-            "agy": "echo x >> {0}/calls; [ $(grep -c x {0}/calls) -gt {1} ] && cat {0}/usage.json".format(self.tmp, agy_failures),
-        }
-        for name, body in scripts.items():
-            path = self.tmp / "bin" / name
-            path.write_text("#!/bin/sh\n%s\n" % body)
-            path.chmod(0o755)
+        path = self.tmp / "bin" / "agy"
+        path.write_text("#!/bin/sh\necho x >> {0}/calls; [ $(grep -c x {0}/calls) -gt {1} ] && cat {0}/usage.json\n".format(self.tmp, agy_failures))
+        path.chmod(0o755)
         shutil.rmtree(self.tmp / ".cache", ignore_errors=True)
 
     def start_change(self, size="light", files="`src/export.py`", approved="2026-12-23"):
@@ -301,30 +296,30 @@ class Sdd(unittest.TestCase):
         self.assertEqual(self.route("mechanical", "README.md"), "deepseek-v4.1-flash-1214")
         self.edit("changes/semicolon.md", "Size: light", "Size: full")
         self.assertEqual(self.route("code", "--change", "semicolon"), "gemini-helium")
-        self.assertEqual(self.route("review", "--change", "semicolon"), "claude-sonnet-5-6")
+        self.assertEqual(self.route("review", "--change", "semicolon"), "claude-sonnet-5-5")
 
     def test_sensitive_files_always_get_the_strongest_model(self):
-        self.assertEqual(self.route("mechanical", "src/auth/login.py"), "claude-opus-5-6")
-        self.assertEqual(self.route("mechanical", "src/"), "claude-opus-5-6")
-        self.assertEqual(self.route("mechanical", "./src/x/../auth/login.py"), "claude-opus-5-6")
-        self.assertEqual(self.route("mechanical", str(self.dir / "src/auth/login.py")), "claude-opus-5-6")
-        self.assertIn("claude-opus-5-6", self.sh("cd src && python3 ../%s mechanical auth/login.py" % ROUTE))
+        self.assertEqual(self.route("mechanical", "src/auth/login.py"), "gemini-4-neon")
+        self.assertEqual(self.route("mechanical", "src/"), "gemini-4-neon")
+        self.assertEqual(self.route("mechanical", "./src/x/../auth/login.py"), "gemini-4-neon")
+        self.assertEqual(self.route("mechanical", str(self.dir / "src/auth/login.py")), "gemini-4-neon")
+        self.assertIn("gemini-4-neon", self.sh("cd src && python3 ../%s mechanical auth/login.py" % ROUTE))
         self.write("src/auth/index.ts", "")
         self.commit("same name in another folder")
         self.assertEqual(self.route("mechanical", "index.ts"), "deepseek-v4.1-flash-1214")
         self.edit("AGENTS.md", "`src/auth/`", "`src/auth/`, `app/[id]/`, `*.sql`")
-        self.assertEqual(self.route("mechanical", "app/[id]/page.tsx"), "claude-opus-5-6")
-        self.assertEqual(self.route("mechanical", "db/1.sql"), "claude-opus-5-6")
+        self.assertEqual(self.route("mechanical", "app/[id]/page.tsx"), "gemini-4-neon")
+        self.assertEqual(self.route("mechanical", "db/1.sql"), "gemini-4-neon")
         self.edit("AGENTS.md", "`*.sql`", "`**/*.key`")
-        self.assertEqual(self.route("mechanical", "a.key"), "claude-opus-5-6")
+        self.assertEqual(self.route("mechanical", "a.key"), "gemini-4-neon")
         self.edit("AGENTS.md", "`**/*.key`", "src/pay/")
         self.assertIn("nothing outside the backticks", self.route("mechanical", "src/pay/card.py", code=1))
         self.edit("AGENTS.md", ", src/pay/", "")
         self.commit("more sensitive paths")
         self.start_change(files="`src/*`")
-        self.assertEqual(self.route("code", "--change", "semicolon"), "claude-opus-5-6")
-        self.assertEqual(self.route("review", "--change", "semicolon"), "gemini-4-neon")
-        self.quota(claude=95)
+        self.assertEqual(self.route("code", "--change", "semicolon"), "gemini-4-neon")
+        self.assertEqual(self.route("review", "--change", "semicolon"), "claude-sonnet-5-5")
+        self.quota(gemini=0.05)
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
         for files in ("src/auth/login.py", "`src/export.py`, src/auth/login.py", "`src/auth/login.py"):
             self.write("changes/semicolon.md", re.sub(r"(?m)^Files:.*$", "Files: " + files, self.read("changes/semicolon.md")))
@@ -333,8 +328,8 @@ class Sdd(unittest.TestCase):
     def test_low_or_unreadable_quota_moves_to_the_next_model(self):
         self.start_change()
         self.quota(third=0.05)
-        self.assertEqual(self.route("tests", "--change", "semicolon"), "claude-sonnet-5-6")
-        self.quota(claude=95, agy_failures=9)
+        self.assertEqual(self.route("tests", "--change", "semicolon"), "gemini-4-neon")
+        self.quota(agy_failures=9)
         self.assertIn("STOP", self.route("tests", "--change", "semicolon", code=3))
 
     def test_quota_survives_a_lost_connection_and_is_remembered(self):
@@ -359,11 +354,11 @@ class Sdd(unittest.TestCase):
                 self.assertIn("STOP", self.route("code", "--change", "semicolon", "--skip", "gemini-helium", code=3))
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
         self.assertIn("--author", self.route("review", "--change", "semicolon", code=1))
-        for model in ("gemini-4-neon", "claude-sonnet-5-6", "gemini-4-neon"):
+        for model in ("gemini-4-neon", "gemini-4-neon"):
             self.assertEqual(self.route("code", "--change", "semicolon", "--again"), model)
             self.py(ROUTE, "result", "semicolon", "fail")
         self.quota(third=0.05)
-        self.assertEqual(self.route("tests", "--change", "semicolon"), "claude-sonnet-5-6")
+        self.assertEqual(self.route("tests", "--change", "semicolon"), "gemini-4-neon")
 
     def test_skip_replaces_the_run_that_never_started(self):
         self.start_change()

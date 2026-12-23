@@ -1,0 +1,12 @@
+name: SDD check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  sdd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 .agents/skills/sdd/scripts/check.py --ci

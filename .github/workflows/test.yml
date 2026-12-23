@@ -1,28 +1,13 @@
-name: Self-test
-
+name: Tests
 on:
   pull_request:
   push:
     branches: [main]
-
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Self-test (dash)
-        run: sh scripts/test.sh
-      - name: Self-test (bash)
-        run: bash scripts/test.sh
-      # alpine:3.20 is the GitLab template's image: proves sdd-check.sh works with busybox tools.
-      - name: Self-test (busybox, alpine:3.20)
-        run: docker run --rm -v "$PWD:/w" -w /w alpine:3.20 sh -c 'apk add -q --no-cache git && git config --global --add safe.directory "*" && sh scripts/test.sh'
-
-  # Bootstraps a repository and runs the generated GitHub workflow's steps on a real runner,
-  # including the pinned gitleaks scan and check.sh's secret pre-scan.
-  template-e2e:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Template end-to-end
-        run: sh scripts/e2e.sh
+      - run: python3 tests/test_sdd.py

@@ -1,0 +1,20 @@
+# The only place that names models. For each kind of work, route.py takes the first row whose quota is not low.
+# work	provider	model	effort
+tests	antigravity	claude-sonnet-5-5	medium
+tests	claudeAgent	claude-sonnet-5-6	medium
+tests	antigravity	gemini-4-neon	high
+code-light	opencode	openrouter/deepseek/deepseek-v4.1-flash-1214	high
+code-light	antigravity	gemini-helium	high
+code-full	antigravity	gemini-helium	high
+code-full	opencode	openrouter/deepseek/deepseek-v4.1-flash-1214	high
+complex	antigravity	gemini-4-neon	high
+complex	claudeAgent	claude-sonnet-5-6	medium
+sensitive	claudeAgent	claude-opus-5-6	high
+mechanical	opencode	openrouter/deepseek/deepseek-v4.1-flash-1214	low
+mechanical	antigravity	gemini-helium	low
+review-light	antigravity	claude-sonnet-5-5	high
+review-light	claudeAgent	claude-sonnet-5-6	medium
+review-light	antigravity	gemini-4-neon	high
+review-full	claudeAgent	claude-sonnet-5-6	medium
+review-full	antigravity	claude-sonnet-5-5	high
+review-full	antigravity	gemini-4-neon	high

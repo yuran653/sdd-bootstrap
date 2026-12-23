@@ -382,6 +382,17 @@ class Sdd(unittest.TestCase):
         self.assertIn("not approved", self.py(BRIEF, "semicolon", "code", code=1))
         self.assertIn("not approved", self.route("code", "--change", "semicolon", code=1))
 
+    def test_archived_changes_do_not_count_as_active_on_migration_branch(self):
+        self.start_change()
+        self.finish_change()
+        self.write("changes/old-one.md", "# old-one\n\nSummary: Old change\nDate: 2026-12-01\nStatus: archived\n")
+        self.write("changes/old-two.md", "# old-two\n\nSummary: Another old change\nDate: 2026-12-02\nStatus: archived\n")
+        self.py(CHECK, "index")
+        self.assertIn("0 errors", self.py(CHECK, "--ci"))
+        (self.dir / "changes/semicolon.md").unlink()
+        self.py(CHECK, "index")
+        self.assertIn("without a file in changes/", self.py(CHECK, "--ci", code=1))
+
 
 if __name__ == "__main__":
     unittest.main()

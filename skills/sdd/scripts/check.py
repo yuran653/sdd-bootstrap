@@ -333,7 +333,12 @@ def check_change(base, errors, warnings):
     code = [f for f in changed if is_code(f, test_paths)]
     tests = [f for f in changed if matches(f, test_paths)]
     touched = changed_requirements(base)
-    active = [Path(f) for f in changed if re.fullmatch(r"changes/(?!INDEX\.md)[^/]+\.md", f) and Path(f).exists()]
+    active = [
+        Path(f) for f in changed
+        if re.fullmatch(r"changes/(?!INDEX\.md)[^/]+\.md", f)
+        and Path(f).exists()
+        and field(Path(f).read_text(), "Status") != "archived"
+    ]
     if len(active) > 1:
         errors.append("One change per branch, found: " + ", ".join(p.stem for p in active))
     elif not active:

@@ -291,7 +291,7 @@ class Sdd(unittest.TestCase):
         self.start_change()
         self.assertEqual(self.route("tests", "--change", "semicolon"), "claude-sonnet-5-5")
         self.assertEqual(self.route("code", "--change", "semicolon"), "deepseek-v4.1-flash-1214")
-        self.assertEqual(self.route("review", "--change", "semicolon"), "claude-sonnet-5-5")
+        self.assertEqual(self.route("review", "--change", "semicolon"), "gemini-helium")
         self.assertEqual(self.route("complex", "--change", "semicolon"), "gemini-4-neon")
         self.assertEqual(self.route("mechanical", "README.md"), "deepseek-v4.1-flash-1214")
         self.edit("changes/semicolon.md", "Size: light", "Size: full")
@@ -328,9 +328,12 @@ class Sdd(unittest.TestCase):
     def test_low_or_unreadable_quota_moves_to_the_next_model(self):
         self.start_change()
         self.quota(third=0.05)
-        self.assertEqual(self.route("tests", "--change", "semicolon"), "gemini-4-neon")
+        self.assertEqual(self.route("tests", "--change", "semicolon"), "deepseek-v4.1-flash-1214")
         self.quota(agy_failures=9)
-        self.assertIn("STOP", self.route("tests", "--change", "semicolon", code=3))
+        self.assertEqual(self.route("tests", "--change", "semicolon"), "deepseek-v4.1-flash-1214")
+        self.assertIn("STOP", self.route("tests", "--change", "semicolon", "--skip", "deepseek-v4.1-flash-1214", code=3))
+        self.edit("changes/semicolon.md", "Size: light", "Size: full")
+        self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
 
     def test_quota_survives_a_lost_connection_and_is_remembered(self):
         self.quota(agy_failures=2)
@@ -351,14 +354,14 @@ class Sdd(unittest.TestCase):
             self.py(ROUTE, "result", "semicolon", "fail")
             self.assertIn("| tests | claude-sonnet-5-5 | pass |", self.read("changes/semicolon.md"))
             if model.startswith("deepseek"):
-                self.assertIn("STOP", self.route("code", "--change", "semicolon", "--skip", "gemini-helium", code=3))
+                self.assertEqual(self.route("code", "--change", "semicolon", "--skip", "gemini-helium"), "gemini-4-neon")
         self.assertIn("STOP", self.route("code", "--change", "semicolon", code=3))
         self.assertIn("--author", self.route("review", "--change", "semicolon", code=1))
         for model in ("gemini-4-neon", "gemini-4-neon"):
             self.assertEqual(self.route("code", "--change", "semicolon", "--again"), model)
             self.py(ROUTE, "result", "semicolon", "fail")
         self.quota(third=0.05)
-        self.assertEqual(self.route("tests", "--change", "semicolon"), "gemini-4-neon")
+        self.assertEqual(self.route("tests", "--change", "semicolon"), "deepseek-v4.1-flash-1214")
 
     def test_skip_replaces_the_run_that_never_started(self):
         self.start_change()
